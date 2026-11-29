@@ -159,6 +159,14 @@ textarea{min-height:110px}
 .mapa-svg{width:100%;height:auto;background:var(--suave);border-radius:12px;touch-action:manipulation}
 .mapa-leyenda{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;margin:6px 0}
 .mapa-leyenda i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px}
+.enc-bar{display:flex;align-items:center;gap:8px;width:100%;border:0;background:transparent;padding:2px 0;text-align:left;font-size:15px;font-weight:700;color:var(--txt)}
+.enc-bar .flecha{font-size:18px;width:20px}
+.enc-bar .res{font-weight:500;font-size:13px;color:var(--tenue);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#enc-cuerpo[hidden]{display:none}
+#form-dinamico input.fijo{background:var(--suave);border-color:transparent;font-weight:700;text-align:center;color:var(--txt)}
+#avanzar-capas .btn:disabled{opacity:.4}
+#ctx-prog{font-size:12.5px;color:var(--tenue);margin-top:4px}
+#ctx-prog.mal{color:#b45309;font-weight:600}
 </style>
 </head>
 <body>
@@ -213,7 +221,9 @@ textarea{min-height:110px}
   <div class="card aviso" id="aviso-cfg" hidden></div>
   <div class="card aviso" id="borr-aviso" hidden></div>
   <div class="card aviso" id="corr-aviso" hidden></div>
-  <div class="card">
+  <div class="card" id="card-enc">
+    <button type="button" class="enc-bar" id="enc-toggle" aria-expanded="true"><span class="flecha" id="enc-flecha">▾</span><span>Encabezado</span><span class="res" id="enc-res"></span></button>
+    <div id="enc-cuerpo">
     <div id="wrap-plantilla"><label for="plantilla">Plantilla</label><select id="plantilla"></select></div>
     <label for="evaluador">Evaluador</label>
     <input id="evaluador" readonly>
@@ -225,14 +235,16 @@ textarea{min-height:110px}
       <div><label for="sel-lote">Lote</label><select id="sel-lote"></select></div>
       <div id="w-turno"><label for="sel-turno">Turno</label><select id="sel-turno"></select></div>
       <div id="w-valvula"><label for="sel-valvula">Válvula</label><select id="sel-valvula"></select></div>
+      <div id="w-sector" hidden><label for="sel-sector">Sector</label><select id="sel-sector"><option value="">Selecciona…</option><option>A</option><option>B</option><option>C</option><option>D</option><option>E</option><option>F</option></select></div>
     </div>
     <div class="ficha" id="ficha" hidden></div>
-    <p class="camp-aviso" id="camp-aviso" hidden></p>
     <div id="wrap-fecha" hidden>
       <label for="fecha-eval">Fecha de la evaluación</label>
       <input id="fecha-eval" type="date">
       <p class="ayuda" id="fecha-aviso" hidden style="color:#b91c1c;font-weight:600"></p>
     </div>
+    </div>
+    <p class="camp-aviso" id="camp-aviso" hidden></p>
   </div>
 
   <div class="card" id="card-planta">
@@ -247,6 +259,7 @@ textarea{min-height:110px}
 
   <div class="card ctx" id="ctx-capas" hidden>
     <div id="ctx-txt"></div>
+    <div id="ctx-prog" hidden></div>
     <div id="avanzar-capas" hidden></div>
   </div>
   <div class="cod-muestra" id="cod-muestra" hidden></div>
@@ -553,10 +566,13 @@ textarea{min-height:110px}
         <label><input type="checkbox" id="ed-fecha"> Permitir cambiar la fecha (por defecto hoy; no se aceptan fechas futuras)</label>
         <label><input type="checkbox" id="ed-semana"> Calcular la semana de cultivo (desde el inicio de campaña del lote)</label>
       </div>
+      <label for="ed-sector">Sector (A, B, C…) dentro del lote</label>
+      <select id="ed-sector"><option value="no">No pedir sector</option><option value="si">Pedir sector (obligatorio)</option></select>
       <label for="ed-fotos">Fotos por evaluación</label>
       <select id="ed-fotos"><option value="0">No permitir fotos</option><option value="1">Hasta 1 foto</option><option value="3">Hasta 3 fotos</option><option value="5">Hasta 5 fotos</option></select>
       <label for="ed-capas">Capas de evaluación (opcional)</label>
       <textarea id="ed-capas" style="min-height:70px" placeholder="Una por línea, de la mayor a la menor. Ej.:&#10;Planta&#10;Rama&#10;Brote"></textarea>
+      <p class="ayuda">Opcional, al final de la línea: <b>=2</b> fija un máximo (ej. <b>Planta=2</b>: 2 plantas por parada y la app pasa sola a la siguiente parada); <b>&gt;=3</b> pide un mínimo (ej. <b>Parada&gt;=3</b>: avisa si el sector tiene menos de 3 paradas).</p>
       <p class="ayuda">Úsalas cuando se evalúa por niveles (una planta tiene ramas y cada rama tiene brotes). Se guarda <b>una fila por la capa más profunda</b>, repitiendo en ella los datos de las capas superiores. Máximo 4 capas. Deja vacío si la evaluación es simple.</p>
     </div>
     <div id="ed-campos"></div>
@@ -711,7 +727,7 @@ textarea{min-height:110px}
    Pega aquí la URL que te da Apps Script (termina en /exec).
    Sin esta URL nadie puede ingresar a la app. */
 const SYNC = {
-  url: "https://script.google.com/macros/s/AKfycbwww3I9xUCzQB6H5EODxcDwl-9NZbZzlCoVULoBgzoXq6dSm1jNym100zLT19RXE3EZ/exec"
+  url: ""
 };
 
 const ROLES = { admin:"Administrador", evaluador:"Evaluador" };
@@ -1142,7 +1158,8 @@ function avisoCampana(){
   $("guardar").disabled=!v.ok;
 }
 
-function cfgDe(p){ return Object.assign({nivel:"valvula",turno:"si",fecha_editable:false,semana_cultivo:false,fotos_max:3,capas:[]},(p&&p.cfg)||{}); }
+function cfgDe(p){ return Object.assign({nivel:"valvula",turno:"si",fecha_editable:false,semana_cultivo:false,fotos_max:3,sector:"no",capas:[],limites:{},minimos:{}},(p&&p.cfg)||{}); }
+const sectorSel = () => $("sel-sector").value;
 // Niveles del encabezado que pide la cartilla actual (hay evaluaciones que llegan solo hasta lote o hasta turno)
 function nivActivos(){
   const c=cfgDe(plantillaActual());
@@ -1203,7 +1220,7 @@ function renderCascada(sel){
 }
 NIV.forEach((n,i)=>$("sel-"+n).addEventListener("change",()=>{
   const sel={}; NIV.forEach((m,j)=>{ sel[m]= j<=i ? $("sel-"+m).value : ""; });
-  renderCascada(sel); onValvulaCambio(false); saveTrab();
+  renderCascada(sel); onValvulaCambio(false); saveTrab(); posicionar();
 }));
 
 function onValvulaCambio(conservarPlanta){
@@ -1217,7 +1234,7 @@ function onValvulaCambio(conservarPlanta){
     h+=` · <b>Inicio de cosecha:</b> ${f.inicio_cosecha?esc(f.inicio_cosecha):"—"}`;
     box.innerHTML=h; box.hidden=false;
   } else { box.hidden=true; box.innerHTML=""; }
-  avisoCampana(); renderCodigo();
+  avisoCampana(); renderCodigo(); renderEnc();
   const id=f?f.id:"";
   if(id!==filaPrevId){
     filaPrevId=id;
@@ -1225,6 +1242,17 @@ function onValvulaCambio(conservarPlanta){
     else if(!conservarPlanta) $("planta").value=1;
   }
 }
+
+/* ---------- Encabezado plegable (ahorra espacio en pantalla) ---------- */
+let ENC_COL=false; try{ ENC_COL=localStorage.getItem("enc_col")==="1"; }catch(e){}
+function renderEnc(){
+  $("enc-cuerpo").hidden=ENC_COL; $("enc-flecha").textContent=ENC_COL?"▸":"▾";
+  $("enc-toggle").setAttribute("aria-expanded",String(!ENC_COL));
+  const s=selActual(), c=cfgDe(plantillaActual()), p=[s.fundo,s.modulo,s.lote,s.turno&&"T"+s.turno,s.valvula&&"V"+s.valvula,c.sector==="si"&&sectorSel()&&"Sector "+sectorSel()].filter(Boolean);
+  $("enc-res").textContent=ENC_COL?(p.join(" · ")||"sin seleccionar"):"";
+}
+$("enc-toggle").addEventListener("click",()=>{ ENC_COL=!ENC_COL; try{ localStorage.setItem("enc_col",ENC_COL?"1":"0"); }catch(e){} renderEnc(); });
+$("sel-sector").addEventListener("change",()=>{ TRAB.sector=sectorSel(); saveTrab(); renderEnc(); renderCtx(); posicionar(); });
 
 function renderPlantillaSelect(sel){
   const act=CFG.plantillas.filter(p=>p.activa&&modPl(p)===MODACT);
@@ -1237,8 +1265,9 @@ function aplicarCfgPlantilla(){
   renderCascada(selActual()); filaPrevId=""; onValvulaCambio(true);
   $("wrap-fecha").hidden=!c.fecha_editable; if(c.fecha_editable) ponerFechaAuto();
   $("card-planta").hidden=c.capas.length>0;
+  $("w-sector").hidden=c.sector!=="si"; if(c.sector==="si"&&!sectorSel()&&TRAB.sector) $("sel-sector").value=TRAB.sector;
   if(!CORR) $("guardar").textContent=txtGuardar();
-  renderAvanzar();
+  renderAvanzar(); renderEnc();
 }
 $("plantilla").addEventListener("change",()=>{ aplicarCfgPlantilla(); renderForm(null); saveTrab(); });
 const plantillaActual = () => CFG.plantillas.find(p=>p.id===$("plantilla").value && p.activa) || null;
@@ -1267,7 +1296,7 @@ function avisoFecha(){
   const v=$("fecha-eval").value, hoy=hoyISO(), a=$("fecha-aviso");
   a.hidden = !v || v===hoy; a.textContent = (v&&v!==hoy) ? "⚠ La fecha no es la de hoy ("+hoy+"). Revísala antes de guardar." : "";
 }
-$("fecha-eval").addEventListener("change",()=>{ if($("fecha-eval").value>hoyISO()) $("fecha-eval").value=hoyISO(); FE.auto=$("fecha-eval").value===hoyISO(); avisoFecha(); avisoCampana(); renderCodigo(); sucioEval=true; });
+$("fecha-eval").addEventListener("change",()=>{ if($("fecha-eval").value>hoyISO()) $("fecha-eval").value=hoyISO(); FE.auto=$("fecha-eval").value===hoyISO(); avisoFecha(); avisoCampana(); renderCodigo(); posicionar(); });
 
 /* ---------- Campos calculados y capas ---------- */
 const OPS_SIMB={suma:"+",resta:"−",producto:"×",division:"÷",porcentaje:"÷",promedio:"+"};
@@ -1276,7 +1305,7 @@ function calcFormula(f,v){
   const xs=[];
   for(const k of f.campos){
     let x=v[k];
-    if(x===""||x===undefined||x===null){ if(f.op==="suma"){ xs.push(0); continue; } return ""; }
+    if(x===""||x===undefined||x===null){ if(f.op==="suma"||f.op==="presencia"){ xs.push(0); continue; } return ""; }
     x=Number(String(x).replace(",",".")); if(isNaN(x)) return "";
     xs.push(x);
   }
@@ -1286,6 +1315,7 @@ function calcFormula(f,v){
     case "resta": r=xs.slice(1).reduce((a,b)=>a-b,xs[0]); break;
     case "producto": r=xs.reduce((a,b)=>a*b,1); break;
     case "promedio": r=xs.reduce((a,b)=>a+b,0)/xs.length; break;
+    case "presencia": r=xs.some(x=>x>0)?1:0; break;
     case "division": if(!xs[1]) return ""; r=xs[0]/xs[1]; break;
     case "porcentaje": if(!xs[1]) return ""; r=xs[0]/xs[1]*100; break;
     default: return "";
@@ -1309,17 +1339,87 @@ function renderCtx(){
   if(p&&!CORR) $("guardar").textContent=txtGuardar();
   renderCodigo();
   if(!p||!c.capas.length){ box.hidden=true; return; }
-  $("ctx-txt").textContent=c.capas.map(cp=>{ const f=contadorDe(p,cp), el=f&&$("f_"+f.clave); return el&&el.value!==""?`${cp} ${el.value}`:cp; }).join(" · ");
+  $("ctx-txt").textContent=(c.sector==="si"?"Sector "+(sectorSel()||"—")+" · ":"")+c.capas.map(cp=>{ const f=contadorDe(p,cp), el=f&&$("f_"+f.clave); return el&&el.value!==""?`${cp} ${el.value}`:cp; }).join(" · ");
+  const pr=progresoTxt(p,c); $("ctx-prog").textContent=pr.t; $("ctx-prog").hidden=!pr.t; $("ctx-prog").classList.toggle("mal",pr.mal);
   box.hidden=false;
+}
+/* ---------- Orden estricto en las cartillas por capas ----------
+   Los contadores (planta, rama, brote…) no se escriben: los lleva la app. Siempre se empieza en 1; cada capa avanza de 1 en 1
+   y solo se puede pasar a la siguiente (rama, planta, parada…) cuando la actual ya tiene al menos una fila guardada.
+   Al abrir una capa nueva, las de abajo vuelven a 1. Al terminar el día en el celular, la app retoma donde se quedó. */
+let HIST=[];                                         // lo ya guardado hoy en esta válvula con esta cartilla (de este usuario)
+const cmpT=(a,b)=>{ for(let i=0;i<a.length;i++) if(a[i]!==b[i]) return a[i]-b[i]; return 0; };
+function tuplaDe(p,c,v){ return c.capas.map(cp=>{ const f=contadorDe(p,cp); return f?(Number(v[f.clave])||0):0; }); }
+async function cargarHist(){
+  const p=plantillaActual(), f=SES?filaSel():null; HIST=[];
+  if(!p||!f||!cfgDe(p).capas.length) return HIST;
+  const h=CORR?CORR.fecha:fechaEval();
+  HIST=(await dbAll()||[]).filter(r=>r.usuario===SES.usuario&&!r.anulado&&!r.rechazado&&r.maestra_id===f.id&&r.plantilla_id===p.id&&r.fecha===h);
+  return HIST;
+}
+function histSector(){ const c=cfgDe(plantillaActual()); return c.sector==="si"?HIST.filter(r=>(r.sector||"")===sectorSel()):HIST; }
+function ultimaTupla(p,c,hs){ let best=null,bt=null; hs.forEach(r=>{ const t=tuplaDe(p,c,r.valores||{}); if(!bt||cmpT(t,bt)>0){ bt=t; best=r; } }); return best?{r:best,t:bt}:null; }
+function nivelAvance(c,t){ let k=c.capas.length-1; while(k>0&&c.limites[c.capas[k]]&&t[k]>=c.limites[c.capas[k]]) k--; return k; }
+function tuplaValida(p,c,t,hs){
+  if(t.some(x=>!(x>=1))) return false;
+  const u=ultimaTupla(p,c,hs);
+  if(!u) return t.every(x=>x===1);
+  if(hs.some(r=>cmpT(tuplaDe(p,c,r.valores||{}),t)===0)) return true;      // ya existe: lo trata la confirmación de duplicado
+  const l=u.t;
+  for(let k=0;k<c.capas.length;k++){
+    let ok=true; for(let i=0;i<k;i++) if(t[i]!==l[i]) ok=false;
+    if(!ok||t[k]!==l[k]+1||!t.slice(k+1).every(x=>x===1)) continue;
+    const lim=c.limites[c.capas[k]]; if(lim&&t[k]>lim) return false;
+    const hijo=c.limites[c.capas[k+1]]; if(k<c.capas.length-1&&hijo&&l[k+1]<hijo) return false;   // la capa de abajo debe completarse
+    return true;
+  }
+  return false;
 }
 function renderAvanzar(){
   const p=plantillaActual(), c=cfgDe(p), box=$("avanzar-capas");
   if(!p||c.capas.length<2||CORR){ box.hidden=true; box.innerHTML=""; return; }
+  const v=leerValoresCrudos(), cur=tuplaDe(p,c,v), hs=histSector();
   let h=""; for(let k=c.capas.length-2;k>=0;k--){
-    const f=contadorDe(p,c.capas[k]), el=f&&$("f_"+f.clave), n=el&&el.value!==""?(Number(el.value)||0)+1:"";
-    h+=`<button type="button" class="btn sec" data-k="${k}">＋ Nueva ${esc(c.capas[k].toLowerCase())}${n!==""?" ("+n+")":""}</button>`;
+    if(c.limites[c.capas[k+1]]) continue;                 // la capa de abajo tiene máximo: la app pasa sola, no hace falta el botón
+    const cand=cur.map((x,i)=>i<k?x:i===k?x+1:1), ok=tuplaValida(p,c,cand,hs);
+    h+=`<button type="button" class="btn sec" data-k="${k}"${ok?"":" disabled"}>＋ Nueva ${esc(c.capas[k].toLowerCase())} (${cand[k]})</button>`;
   }
-  box.innerHTML=h; box.hidden=false;
+  box.innerHTML=h; box.hidden=!h;
+}
+function progresoTxt(p,c){
+  if(c.capas.length<1) return {t:"",mal:false};
+  const c0=c.capas[0], min=c.minimos[c0]||0, lim=c.limites[c.capas[1]]||0;
+  const cuenta=hs=>{ const m=new Map(); hs.forEach(r=>{ const t=tuplaDe(p,c,r.valores||{}); m.set(t[0],(m.get(t[0])||0)+1); }); return [...m.values()].filter(n=>!lim||n>=lim).length; };
+  if(c.sector==="si"){
+    const sec=sectorSel(), partes=[...new Set(HIST.map(r=>r.sector||""))].filter(Boolean).sort().map(x=>`${x}: ${cuenta(HIST.filter(r=>r.sector===x))}`);
+    const n=sec?cuenta(HIST.filter(r=>r.sector===sec)):0;
+    return {t:`${c0}s completas hoy · ${partes.join(" · ")||"ninguna aún"}`+(min&&sec?` · sector ${sec}: ${n} de mín. ${min}`:""), mal:!!(min&&sec&&n<min&&n>0)};
+  }
+  const n=cuenta(HIST); return {t:n?`${c0}s completas hoy: ${n}`+(min?` (mín. ${min})`:""):"",mal:false};
+}
+// Calcula dónde debe estar el formulario y lo coloca (solo si el evaluador aún no escribió nada)
+let POSBUSY=false;
+async function posicionar(){
+  if(POSBUSY) return; POSBUSY=true;
+  try{
+    const p=plantillaActual(), c=cfgDe(p); if(!p||CORR||!c.capas.length) return;
+    await cargarHist();
+    if(!sucioEval){
+      const u=ultimaTupla(p,c,histSector());
+      let prev=null;
+      if(u) prev=proximoPrev(p,c,u.r.valores||{},nivelAvance(c,u.t));
+      else { const v=leerValoresCrudos(); prev={}; p.campos.forEach(f=>{ if(f.activo!==false&&f.tipo!=="calculado"&&c.capas.indexOf(f.capa)<0&&f.clave in v&&v[f.clave]!=="") prev[f.clave]=v[f.clave]; }); }   // sin historial: se conservan solo los datos generales (p. ej. tipo de poda)
+      renderForm(prev,true);
+    } else { ajustarContadores(p,c); renderAvanzar(); renderCtx(); }
+  } finally{ POSBUSY=false; }
+}
+// Con datos ya escritos no se borra nada: solo se corrige el N° de planta/rama/brote si no es el que toca
+function ajustarContadores(p,c){
+  const hs=histSector(), v=leerValoresCrudos();
+  if(tuplaValida(p,c,tuplaDe(p,c,v),hs)) return;
+  const u=ultimaTupla(p,c,hs), prev=u?proximoPrev(p,c,u.r.valores||{},nivelAvance(c,u.t)):null;
+  c.capas.forEach(cp=>{ const f=contadorDe(p,cp), el=f&&$("f_"+f.clave); if(!el) return; el.value=prev&&f.clave in prev?prev[f.clave]:1; });
+  recalcular();
 }
 // Estos botones NO guardan: solo pasan a la rama / planta siguiente (lo escrito en el brote actual se pierde, por eso pregunta)
 $("avanzar-capas").addEventListener("click",e=>{ const b=e.target.closest("button[data-k]"); if(b) nuevaCapa(parseInt(b.dataset.k)); });
@@ -1335,8 +1435,9 @@ function nuevaCapa(k){
   const p=plantillaActual(), c=cfgDe(p); if(!p||CORR||!c.capas.length) return;
   const prof=c.capas[c.capas.length-1], f=contadorDe(p,c.capas[k]), el=f&&$("f_"+f.clave);
   const n=el&&el.value!==""?(Number(el.value)||0)+1:"";
+  { const b=$("avanzar-capas").querySelector(`button[data-k="${k}"]`); if(b&&b.disabled){ toast(`Primero guarda al menos ${prof.toLowerCase()==="brote"?"un":"una"} ${prof.toLowerCase()} de ${c.capas[k].toLowerCase()} ${el?el.value:""}`); return; } }
   if(capaProfundaSucia(p,c) && !confirm(`Hay datos sin guardar en ${prof.toLowerCase()==="brote"?"el":"la"} ${prof.toLowerCase()} actual. ¿Pasar a ${c.capas[k].toLowerCase()} ${n} y descartarlos?`)) return;
-  FOTOS=[]; renderForm(proximoPrev(p,c,leerValoresCrudos(),k));
+  FOTOS=[]; renderForm(proximoPrev(p,c,leerValoresCrudos(),k),true);
   sucioEval=true; programarBorrador();
   toast("Nueva "+c.capas[k].toLowerCase()+": "+ctxTxt(p,c,leerValoresCrudos()));
   window.scrollTo({top:0,behavior:"smooth"});
@@ -1379,7 +1480,7 @@ $("form-dinamico").addEventListener("change",e=>{        // al elegir en una lis
   if(sig&&sig.tagName==="INPUT"&&sig.type!=="date"){ sig.focus(); try{ sig.select(); }catch(x){} }
 });
 let TINI=Date.now();                // cuándo empezó a llenarse este formulario (para el tiempo por evaluación)
-function renderForm(prev){
+function renderForm(prev,sinPosicionar){
   const p=plantillaActual(), cont=$("form-dinamico");
   TINI=Date.now();
   if(!p){ cont.innerHTML=""; FOTOS=[]; renderFotosCard(); return; }
@@ -1395,9 +1496,16 @@ function renderForm(prev){
     x.c.push(c);
   });
   cont.innerHTML=grupos.map(g=>`<div class="card"><p class="grupo-t">${esc(g.n)}</p>${g.c.map(c=>htmlCampo(c,valorInicial(c,prev))).join("")}</div>`).join("");
+  if(cf.capas.length) p.campos.forEach(f=>{      // los contadores los lleva la app (así nadie se salta una planta, rama o brote)
+    if(!f.contador||f.activo===false) return;
+    const el=$("f_"+f.clave); if(!el) return;
+    el.readOnly=true; el.classList.add("fijo"); el.setAttribute("tabindex","-1");
+    el.parentElement.querySelectorAll("button").forEach(b=>b.hidden=true);
+  });
   marcarTeclado();
   recalcular();
   renderFotosCard();
+  if(cf.capas.length&&!CORR){ if(!prev&&!sinPosicionar) posicionar(); else cargarHist().then(()=>{ renderAvanzar(); renderCtx(); }); }
 }
 function htmlCampo(c,v){
   const id="f_"+c.clave, req=c.obligatorio?` <span class="req">*</span>`:"";
@@ -1551,7 +1659,7 @@ function codigoDe(p,fila,fecha){
   const c=cfgDe(p);
   if(c.capas.length){
     const cp=contadorDe(p,c.capas[0]), el=cp&&$("f_"+cp.clave), pl=el&&el.value!==""?el.value:"1";
-    const key=[p.id,fila.id,fecha,pl].join("|");
+    const key=[p.id,fila.id,fecha,c.sector==="si"?sectorSel():"",pl].join("|");
     if(IDXM.map.has(key)) return {codigo:IDXM.map.get(key),key,nueva:false};
     return Object.assign(codigoSiguiente(fecha),{key,nueva:true});
   }
@@ -1577,9 +1685,9 @@ async function guardarEval(avance){
   const p=plantillaActual();
   if(!p){ toast("No hay una plantilla activa"); return; }
   const cfg=cfgDe(p), capas=cfg.capas;
-  if(avance===null||avance===undefined) avance=capas.length-1;
   const fila=filaSel();
   if(!fila){ toast("Selecciona "+nivFaltan()); return; }
+  if(cfg.sector==="si"&&!sectorSel()){ toast("Elige el sector"); ENC_COL=false; renderEnc(); try{ $("sel-sector").focus(); }catch(e){} return; }
 
   const valores={}; let total=0, atipico="";
   for(const c of p.campos.filter(x=>x.activo!==false)){
@@ -1592,13 +1700,27 @@ async function guardarEval(avance){
   if(capas.length){ const cp=contadorDe(p,capas[0]); planta=cp?(parseInt(valores[cp.clave])||1):1; }
   else { planta=parseInt($("planta").value); if(!planta||planta<1){ toast("N° de planta no válido"); return; } }
   if(atipico && !confirm(`${atipico} tiene un conteo mayor a 100. ¿Es correcto?`)) return;
+  const corr0=CORR&&CORR.tipo==="eval"?CORR:null;
+  if(capas.length){
+    const t=tuplaDe(p,cfg,valores);
+    if(!corr0){
+      await cargarHist();
+      if(!tuplaValida(p,cfg,t,histSector())){
+        const u=ultimaTupla(p,cfg,histSector()), sig=u?proximoPrev(p,cfg,u.r.valores||{},nivelAvance(cfg,u.t)):null;
+        toast("Orden de evaluación: no se puede saltar. "+(sig?"Toca "+ctxTxt(p,cfg,Object.assign({},valores,sig))+".":"Se empieza en "+capas.map(x=>x+" 1").join(" · ")+"."));
+        ajustarContadores(p,cfg); renderAvanzar(); renderCtx(); return;
+      }
+    }
+    avance=nivelAvance(cfg,t);
+  }
+  if(avance===null||avance===undefined) avance=capas.length-1;
   if(!capas.length && fila.plantas!=="" && planta>fila.plantas && !confirm(`Esta válvula tiene ${num(fila.plantas)} plantas y estás registrando la N° ${planta}. ¿Es correcto?`)) return;
   const corr=CORR&&CORR.tipo==="eval"?CORR:null;
   const hoy=corr?corr.fecha:fechaEval();
   const vg=vigenciaCampana(fila,hoy);
   if(!vg.ok){ toast(vg.msg); avisoCampana(); return; }
   if(!corr){
-    const mios=(await dbAll()||[]).filter(r=>r.usuario===SES.usuario&&!r.anulado&&r.maestra_id===fila.id&&r.plantilla_id===p.id&&r.fecha===hoy);
+    const mios=(await dbAll()||[]).filter(r=>r.usuario===SES.usuario&&!r.anulado&&r.maestra_id===fila.id&&r.plantilla_id===p.id&&r.fecha===hoy&&(cfg.sector!=="si"||(r.sector||"")===sectorSel()));
     let dup;
     if(!capas.length) dup=mios.some(r=>r.planta===planta);
     else { const ck=p.campos.filter(x=>x.contador&&x.activo!==false); dup=ck.length>0&&mios.some(r=>ck.every(x=>String((r.valores||{})[x.clave])===String(valores[x.clave]))); }
@@ -1617,6 +1739,7 @@ async function guardarEval(avance){
     plantilla_id:p.id, plantilla_nombre:p.nombre, plantilla_version:p.version, mod_eval:modPl(p),
     maestra_id:fila.id, campana:fila.campana, sede:fila.sede, cultivo:fila.cultivo, sub_fundo:fila.sub_fundo,
     fundo:fila.fundo, modulo:fila.modulo, lote:fila.lote, turno:fila.turno, valvula:fila.valvula,
+    sector:cfg.sector==="si"?(corr&&corr.sector!==undefined?corr.sector:sectorSel()):"",
     pep:fila.pep, variedad:fila.variedad, etapa:fila.etapa, planta,
     dias_campana: dias,
     semana_cultivo: (cfg.semana_cultivo && dias!=="" && dias>=0) ? Math.floor(dias/7)+1 : "",
@@ -1641,7 +1764,7 @@ async function guardarEval(avance){
       toast((capas.length?`Guardado: ${ctxTxt(p,cfg,valores)}`:`Planta ${planta} guardada`)+(total?` · total ${total}`:"")+(pos?"":" · sin GPS"));
       TRAB.rec=TRAB.rec||{};
       p.campos.forEach(c=>{ if(c.recordar&&c.clave in valores) TRAB.rec[c.clave]=valores[c.clave]; });
-      if(capas.length){ saveTrab(); $("obs").value=""; renderForm(proximoPrev(p,cfg,valores,avance)); }
+      if(capas.length){ saveTrab(); $("obs").value=""; renderForm(proximoPrev(p,cfg,valores,avance),true); }
       else { $("planta").value=planta+1; saveTrab(); $("obs").value=""; renderForm(null); }
     }
     window.scrollTo({top:0,behavior:"smooth"});
@@ -1782,14 +1905,14 @@ function construirCSV(regs){
   regs.forEach(r=>Object.keys(r.valores||r.conteos||{}).forEach(k=>{ if(!claves.includes(k)) claves.push(k); }));
   const cab=["id","fecha","hora","usuario","evaluador","plantilla","version_plantilla","campana","sede","cultivo","fundo","sub_fundo","modulo",
              "lote","turno","valvula","pep","variedad","etapa","planta","dias_desde_inicio_campana","semana_cultivo","latitud","longitud","precision_m",
-             "total_conteos","observaciones","codigo_muestra","duracion_s","area_ha","n_fotos",...claves];
+             "total_conteos","observaciones","codigo_muestra","duracion_s","area_ha","n_fotos","sector",...claves];
   const filas=regs.map(r=>{
     const v=r.valores||r.conteos||{};
     const tot=r.total_conteos!==undefined?r.total_conteos:(r.total===undefined?"":r.total);
     const dias=r.dias_campana!==undefined?r.dias_campana:(r.dias_poda===undefined?"":r.dias_poda);
     return [r.id,r.fecha,r.hora,r.usuario,r.evaluador,r.plantilla_nombre||"",r.plantilla_version||"",r.campana||"",r.sede||"",r.cultivo||"",
             r.fundo,r.sub_fundo||"",r.modulo||"",r.lote,r.turno||"",r.valvula||"",r.pep||"",r.variedad||"",r.etapa||"",r.planta,dias,r.semana_cultivo===undefined?"":r.semana_cultivo,
-            r.lat,r.lon,r.prec,tot,r.obs,r.codigo_muestra||"",r.duracion_s===undefined?"":r.duracion_s,r.area_ha===undefined?"":r.area_ha,r.n_fotos||0,...claves.map(k=>v[k]===undefined?"":v[k])];
+            r.lat,r.lon,r.prec,tot,r.obs,r.codigo_muestra||"",r.duracion_s===undefined?"":r.duracion_s,r.area_ha===undefined?"":r.area_ha,r.n_fotos||0,r.sector||"",...claves.map(k=>v[k]===undefined?"":v[k])];
   });
   return csvTexto(cab,filas);
 }
@@ -2321,7 +2444,8 @@ function renderEditor(){
   [...$("ed-turno").options].forEach(o=>{ o.hidden=(cfg.nivel==="turno"&&o.value==="no"); });
   $("ed-fotos").value=String(cfg.fotos_max===undefined?3:cfg.fotos_max);
   $("ed-fecha").checked=!!cfg.fecha_editable; $("ed-semana").checked=!!cfg.semana_cultivo;
-  if(document.activeElement!==$("ed-capas")) $("ed-capas").value=capas.join("\n");
+  $("ed-sector").value=cfg.sector==="si"?"si":"no";
+  if(document.activeElement!==$("ed-capas")) $("ed-capas").value=capasATxt(cfg);
   const grupos=[...new Set(ED.campos.map(c=>c.grupo).filter(Boolean))];
   $("dl-grupos").innerHTML=grupos.map(g=>`<option value="${esc(g)}">`).join("");
   $("ed-campos").innerHTML=ED.campos.map((c,i)=>{
@@ -2342,7 +2466,7 @@ function renderEditor(){
         <div><label>Unidad (opcional)</label><input data-i="${i}" data-f="unidad" value="${esc(c.unidad)}" placeholder="Ej. cm"></div></div>`:""}
       ${c.tipo==="texto"?`<label>Valor por defecto</label><input data-i="${i}" data-f="defecto" value="${esc(c.defecto)}">`:""}
       ${c.tipo==="lista"?`<label>Opciones (una por línea)</label><textarea data-i="${i}" data-f="opciones" style="min-height:90px">${esc((c.opciones||[]).join("\n"))}</textarea>`:""}
-      ${calc?`<label>Operación</label><select data-i="${i}" data-f="fop">${[["suma","Suma"],["resta","Resta (el primero menos los demás)"],["producto","Multiplicación"],["division","División (el primero ÷ el segundo)"],["porcentaje","Porcentaje (el primero ÷ el segundo × 100)"],["promedio","Promedio"]].map(o=>`<option value="${o[0]}"${(c.formula&&c.formula.op)===o[0]?" selected":""}>${o[1]}</option>`).join("")}</select>
+      ${calc?`<label>Operación</label><select data-i="${i}" data-f="fop">${[["suma","Suma"],["resta","Resta (el primero menos los demás)"],["producto","Multiplicación"],["division","División (el primero ÷ el segundo)"],["porcentaje","Porcentaje (el primero ÷ el segundo × 100)"],["promedio","Promedio"],["presencia","Presencia: 1 si alguno es mayor que 0, si no 0 (para «planta infestada»)"]].map(o=>`<option value="${o[0]}"${(c.formula&&c.formula.op)===o[0]?" selected":""}>${o[1]}</option>`).join("")}</select>
         <label>Campos que intervienen (se toman en el orden de la lista)</label>
         <div class="mini">${refs.map(x=>`<label><input type="checkbox" data-i="${i}" data-f="fcampo" data-u="${esc(x._uid)}"${c.formula&&c.formula.campos.includes(x._uid)?" checked":""}> ${esc(x.nombre||"(sin nombre)")}</label>`).join("")||"<span class='ayuda'>Primero agrega campos numéricos.</span>"}</div>
         <p class="ayuda"><b>Resultado =</b> ${esc(txtFormula(c))}</p>`:""}
@@ -2404,17 +2528,28 @@ $("ed-campos").addEventListener("change",e=>{
   editorCambio(el);
 });
 // Configuración del encabezado y de las capas
-function leerCapas(){ const a=[]; $("ed-capas").value.split("\n").map(x=>x.trim()).forEach(x=>{ if(x&&!a.includes(x)) a.push(x); }); return a.slice(0,4); }
+function leerCapasTxt(){
+  const a=[], lim={}, min={};
+  $("ed-capas").value.split("\n").map(x=>x.trim()).forEach(x=>{
+    if(!x) return;
+    const m=/^(.*?)\s*(>=|=)\s*(\d{1,2})$/.exec(x), nom=(m?m[1]:x).trim(); if(!nom||a.includes(nom)) return;
+    a.push(nom); if(m&&+m[3]>0){ if(m[2]==="=") lim[nom]=+m[3]; else min[nom]=+m[3]; }
+  });
+  return {capas:a.slice(0,4),lim,min};
+}
+function leerCapas(){ return leerCapasTxt().capas; }
+function capasATxt(cfg){ return cfg.capas.map(k=>k+(cfg.limites&&cfg.limites[k]?"="+cfg.limites[k]:"")+(cfg.minimos&&cfg.minimos[k]?">="+cfg.minimos[k]:"")).join("\n"); }
 $("ed-nivel").addEventListener("change",()=>{ if(!ED) return; ED.cfg.nivel=$("ed-nivel").value; if(ED.cfg.nivel==="lote") ED.cfg.turno="no"; else if(ED.cfg.nivel==="turno"&&ED.cfg.turno==="no") ED.cfg.turno="si"; else if(ED.cfg.turno==="no"&&ED.cfg.nivel==="valvula") ED.cfg.turno="si"; renderEditor(); });
 $("ed-turno").addEventListener("change",()=>{ if(ED) ED.cfg.turno=$("ed-turno").value; });
 $("ed-fecha").addEventListener("change",()=>{ if(ED) ED.cfg.fecha_editable=$("ed-fecha").checked; });
 $("ed-fotos").addEventListener("change",()=>{ if(ED) ED.cfg.fotos_max=parseInt($("ed-fotos").value,10)||0; });
 $("ed-semana").addEventListener("change",()=>{ if(ED) ED.cfg.semana_cultivo=$("ed-semana").checked; });
-$("ed-capas").addEventListener("input",()=>{ if(ED) ED.cfg.capas=leerCapas(); });
+$("ed-sector").addEventListener("change",()=>{ if(ED) ED.cfg.sector=$("ed-sector").value; });
+$("ed-capas").addEventListener("input",()=>{ if(ED){ const l=leerCapasTxt(); ED.cfg.capas=l.capas; ED.cfg.limites=l.lim; ED.cfg.minimos=l.min; } });
 $("ed-capas").addEventListener("change",()=>{
   if(!ED) return;
-  const viejo=ED.cfg.capas.slice(), nuevo=leerCapas();
-  ED.cfg.capas=nuevo;
+  const viejo=ED.cfg.capas.slice(), l=leerCapasTxt(), nuevo=l.capas;
+  ED.cfg.capas=nuevo; ED.cfg.limites=l.lim; ED.cfg.minimos=l.min;
   // si solo cambió el nombre de una capa, sus campos la siguen; si se quitó una, sus campos pasan a «General»
   ED.campos.forEach(c=>{
     if(!c.capa||nuevo.includes(c.capa)) return;
@@ -2931,7 +3066,7 @@ document.addEventListener("visibilitychange",()=>{ if(!document.hidden){ pedirSy
    VERSIÓN 10: cabecera con estado, cambio de clave, borradores, duplicar,
    corregir / anular registros, supervisión y aviso de nueva versión
    ===================================================================== */
-const APP_VERSION="13.0";
+const APP_VERSION="14.0";
 function txtGuardar(){
   const p=plantillaActual(), c=cfgDe(p);
   if(!c.capas.length) return "Guardar y pasar a la siguiente planta";
@@ -3102,7 +3237,7 @@ function iniciarCorreccion(r){
   if(modReg(r)==="soporte"){ corregirReserva(r); return; }
   const p=CFG.plantillas.find(x=>x.id===r.plantilla_id&&x.activa);
   if(!p){ toast("Esa cartilla ya no está activa: no se puede corregir"); return; }
-  CORR={tipo:"eval",id:r.id,enviado:!!r.enviado,fecha:r.fecha,hora:r.hora,codigo:r.codigo_muestra||"",muestra_key:r.muestra_key||""};
+  CORR={tipo:"eval",id:r.id,enviado:!!r.enviado,fecha:r.fecha,hora:r.hora,codigo:r.codigo_muestra||"",muestra_key:r.muestra_key||"",sector:r.sector||""};
   irA("s-evaluar");
   $("plantilla").value=p.id;
   aplicarCfgPlantilla();

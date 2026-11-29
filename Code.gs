@@ -63,7 +63,7 @@ const COMBUSTIBLES = ["Gasolina regular", "Gasolina 95", "Petróleo diesel 2"];
 
 // Columnas fijas de Registros. Los campos de la plantilla se agregan solos a la derecha.
 const BASE = ["id","fecha","hora","usuario","evaluador","plantilla","version_plantilla","campana",
-              "sede","cultivo","fundo","sub_fundo","modulo","lote","turno","valvula","pep","variedad","etapa",
+              "sede","cultivo","fundo","sub_fundo","modulo","lote","turno","valvula","sector","pep","variedad","etapa",
               "planta","dias_desde_inicio_campana","semana_cultivo","latitud","longitud","precision_m","total_conteos",
               "observaciones","codigo_muestra","duracion_s","area_ha","n_fotos","alerta_campana","alerta_permiso","enviado_por","recibido",
               "estado_registro","corrige_a","anulado_por","anulado_en","motivo_anulacion"];
@@ -94,7 +94,7 @@ let _VAR = null;   // variedades leídas en esta ejecución
 const PLA_COLS = ["id","nombre","version","activa","campos","actualizado","Módulo de evaluación","Configuración"];
 const PLA_COL_MOD = 7, PLA_COL_CFG = 8;      // la columna de configuración (encabezado, capas…) se agregó en la versión 12
 const TIPOS = ["conteo","entero","decimal","texto","lista","si_no","fecha","calculado"];
-const OPS_FORMULA = ["suma","resta","producto","division","porcentaje","promedio"];
+const OPS_FORMULA = ["suma","resta","producto","division","porcentaje","promedio","presencia"];
 const HOJA_REC = "Recepcion";
 
 const DIAS_TOKEN  = 30;     // la sesión se renueva sola cada vez que el celular envía datos
@@ -1233,7 +1233,9 @@ function normCfg_(c) {
   if (nivel === "turno" && turno === "no") turno = "si";
   const capas = [];
   (Array.isArray(c.capas) ? c.capas : []).forEach(x => { const t = limpiar_(x); if (t && capas.indexOf(t) < 0) capas.push(t); });
+  const nums = o => { const r = {}; capas.slice(0, 4).forEach(k => { const n = Math.floor(Number(o && o[k])); if (n >= 1 && n <= 99) r[k] = n; }); return r; };
   return { nivel: nivel, turno: turno, fecha_editable: !!c.fecha_editable, semana_cultivo: !!c.semana_cultivo, capas: capas.slice(0, 4),
+           sector: c.sector === "si" ? "si" : "no", limites: nums(c.limites), minimos: nums(c.minimos),
            fotos_max: [0, 1, 3, 5].indexOf(Number(c.fotos_max)) >= 0 ? Number(c.fotos_max) : (c.fotos_max === undefined ? 3 : 0) };
 }
 
@@ -1243,7 +1245,7 @@ function calcFormula_(f, vals) {
   const xs = [];
   for (let i = 0; i < f.campos.length; i++) {
     const v = vals[f.campos[i]];
-    if (v === "" || v === undefined || v === null) { if (f.op === "suma") { xs.push(0); continue; } return ""; }
+    if (v === "" || v === undefined || v === null) { if (f.op === "suma" || f.op === "presencia") { xs.push(0); continue; } return ""; }
     if (isNaN(Number(v))) return "";
     xs.push(Number(v));
   }
@@ -1253,6 +1255,7 @@ function calcFormula_(f, vals) {
     case "resta": r = xs.slice(1).reduce((a, b) => a - b, xs[0]); break;
     case "producto": r = xs.reduce((a, b) => a * b, 1); break;
     case "promedio": r = xs.reduce((a, b) => a + b, 0) / xs.length; break;
+    case "presencia": r = xs.some(x => x > 0) ? 1 : 0; break;
     case "division": if (!xs[1]) return ""; r = xs[0] / xs[1]; break;
     default: if (!xs[1]) return ""; r = xs[0] / xs[1] * 100;     // porcentaje
   }
@@ -1436,6 +1439,40 @@ function sembrarPlantillaAxilas_() {
   pr.setProperty("SEMILLA_AXILAS_V12", "1");
 }
 
+/* ============================ CARTILLA "Eval. Trips" (módulo Fitosanidad) ============================ */
+
+// Se evalúa por válvula: Sector (A, B, C, D…) > Parada (mínimo 3 por sector) > Planta (siempre 2 por parada).
+// Cada planta es una fila. Los promedios y el % de plantas infestadas se obtienen después sobre estas filas:
+//   promedio de X por planta = suma de X / N° de plantas evaluadas (filas) · % plantas infestadas = promedio de «planta_infestada» × 100
+const TRIPS_NOMBRE = "Eval. Trips";
+function sembrarPlantillaTrips_() {
+  const pr = PropertiesService.getScriptProperties();
+  if (pr.getProperty("SEMILLA_TRIPS_V14")) return;
+  if (!plantillas_().some(x => x.nombre.toLowerCase() === TRIPS_NOMBRE.toLowerCase())) {
+    const cnt = (clave, nombre, grupo, extra) => Object.assign({ clave: clave, nombre: nombre, tipo: "conteo", grupo: grupo, capa: "Planta", obligatorio: true, min: 0, defecto: 0, activo: true }, extra || {});
+    const campos = [
+      cnt("num_parada", "N° de parada", "Parada", { capa: "Parada", min: 1, defecto: 1, contador: true }),
+      cnt("num_planta", "N° de planta (2 por parada)", "Planta", { min: 1, defecto: 1, contador: true }),
+      cnt("trips_ninfas_brotes", "N° ninfas en brotes", "Trips en brotes (6 grupos de brotes por planta)"),
+      cnt("trips_adultos_brotes", "N° adultos en brotes", "Trips en brotes (6 grupos de brotes por planta)"),
+      cnt("trips_ninfas_flores", "N° ninfas en flores", "Trips en flores (6 racimos por planta)"),
+      cnt("trips_adultos_flores", "N° adultos en flores", "Trips en flores (6 racimos por planta)"),
+      cnt("trips_brotes_danados", "N° brotes dañados", "Daño"),
+      cnt("trips_flores_danadas", "N° flores dañadas", "Daño"),
+      { clave: "trips_individuos_total", nombre: "N° individuos totales", tipo: "calculado", grupo: "Resultado de la planta", capa: "Planta", obligatorio: false,
+        formula: { op: "suma", campos: ["trips_ninfas_brotes", "trips_adultos_brotes", "trips_ninfas_flores", "trips_adultos_flores"] }, activo: true },
+      { clave: "planta_infestada", nombre: "Planta infestada (1 = sí, 0 = no)", tipo: "calculado", grupo: "Resultado de la planta", capa: "Planta", obligatorio: false,
+        formula: { op: "presencia", campos: ["trips_ninfas_brotes", "trips_adultos_brotes", "trips_ninfas_flores", "trips_adultos_flores", "trips_brotes_danados", "trips_flores_danadas"] }, activo: true }
+    ].map(normCampo_);
+    const cfg = normCfg_({ nivel: "valvula", turno: "opcional", sector: "si", capas: ["Parada", "Planta"], limites: { Planta: 2 }, minimos: { Parada: 3 }, fotos_max: 3 });
+    const sh = hojaPlantillas_();
+    asegurarTamano_(sh, sh.getLastRow() + 1, PLA_COLS.length);
+    sh.appendRow([Utilities.getUuid(), TRIPS_NOMBRE, 1, "SI", JSON.stringify(campos), new Date(), "fitosanidad", JSON.stringify(cfg)]);
+    subirVersion_();
+  }
+  pr.setProperty("SEMILLA_TRIPS_V14", "1");
+}
+
 /* ============================ CACHÉ (para que 80 celulares no lean las hojas una y otra vez) ============================ */
 
 // Guarda en la memoria de Google el resultado de leer una hoja. La clave incluye la versión de la configuración:
@@ -1605,6 +1642,7 @@ function configObtener_(d, us) {
   cerrarCampanasVencidas_(false);
   sembrarPlantillaPoda_();
   sembrarPlantillaAxilas_();
+  sembrarPlantillaTrips_();
   const v = versionCfg_();
   if (Number(d.version) === v) return { ok: true, cambio: false, version: v };
   let maestra = maestraCache_();
@@ -1938,7 +1976,7 @@ function syncHoja_(sh, regs, us0, mod, claves, campos) {
       id: r.id, fecha: r.fecha, hora: r.hora, usuario: r.usuario || "", evaluador: r.evaluador,
       plantilla: r.plantilla_nombre || "", version_plantilla: r.plantilla_version || "",
       campana: r.campana || "", sede: r.sede || "", cultivo: r.cultivo || "", sub_fundo: r.sub_fundo || "",
-      fundo: r.fundo, modulo: r.modulo || "", lote: r.lote, turno: r.turno || "", valvula: r.valvula || "",
+      fundo: r.fundo, modulo: r.modulo || "", lote: r.lote, turno: r.turno || "", valvula: r.valvula || "", sector: r.sector || "",
       pep: r.pep || "", variedad: r.variedad || "", etapa: r.etapa || "", planta: r.planta,
       dias_desde_inicio_campana: r.dias_campana === undefined ? "" : r.dias_campana,
       semana_cultivo: r.semana_cultivo === undefined ? "" : r.semana_cultivo,

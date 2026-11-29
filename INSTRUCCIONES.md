@@ -1,3 +1,25 @@
+# Versión 14 — qué cambió y cómo actualizar
+
+**Actualizar:** reemplaza `index.html` y `sw.js` en GitHub (vuelve a pegar tu URL en `const SYNC`), reemplaza `Code.gs` en Apps Script y publica una **nueva versión** de la implementación. La cartilla **Eval. Trips** se crea sola en Fitosanidad la primera vez que alguien abre la app.
+
+**Novedades**
+- Encabezado plegable: botón «▾ Encabezado» (contrae y deja una línea: Fundo · Módulo · Lote · V · Sector). Recuerda lo que dejaste.
+- Orden estricto en cartillas por capas (Eval. Axilas, Eval. Trips y las que crees): el N° de planta/rama/brote/parada ya no se escribe, lo lleva la app. Siempre se empieza en 1; una capa nueva (rama, planta…) solo se abre si la actual tiene al menos una fila guardada; al abrirla, las de abajo vuelven a 1. Si el celular se cierra, retoma donde se quedó (por válvula, cartilla y fecha). Si se intenta saltar, no guarda y avisa qué toca.
+- Nuevas opciones del editor de cartillas: **Sector** (A–F, obligatorio) y, en las capas, **=N** (máximo; ej. `Planta=2`: tras la 2.ª planta la app pasa sola a la siguiente parada) y **>=N** (mínimo; ej. `Parada>=3`: la franja del formulario muestra cuántas paradas completas lleva cada sector). Nueva operación de campo calculado: **Presencia** (1 si alguno de los campos es > 0).
+- **Eval. Trips** (Fitosanidad): Sector > Parada (mín. 3) > Planta (2 por parada). Por planta se digita: ninfas y adultos en brotes, ninfas y adultos en flores, brotes dañados y flores dañadas. Se calcula solo: individuos totales (ninfas + adultos de brotes y flores) y planta infestada (1/0).
+- Columna nueva `sector` en las hojas de cada cartilla.
+
+**Cómo salen los resultados de Trips (sobre las filas de la hoja, una por planta)**
+- Promedio de X por planta = suma de X ÷ N° de plantas evaluadas (filas), por válvula-sector-día.
+- % de plantas infestadas = promedio de `planta_infestada` × 100 (nunca pasa de 100 %).
+- Por defecto el procedimiento define 5 paradas por hectárea; la app no lo impone, solo avisa del mínimo de 3 por sector.
+
+**A tener en cuenta**
+- El orden se controla en el celular con lo guardado en ese celular: si la misma válvula se evalúa desde dos celulares el mismo día, cada uno empieza en 1.
+- Pruebas con simulación; confirmar con 2–3 evaluadores en campo.
+
+---
+
 # Versión 13 — qué cambió y cómo actualizar
 
 **Actualizar (importante):**
