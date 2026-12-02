@@ -37,6 +37,12 @@ const COMB_BASE = ["id","fecha_registro","hora","usuario","registrado_por","plac
                    "tipo_combustible","cod_sap","km","fecha_abastecimiento","galones","observaciones","alerta_permiso","enviado_por","recibido",
                    "latitud","longitud","precision_m","estado_registro","corrige_a","anulado_por","anulado_en","motivo_anulacion"];
 const COMB_TEXTO = ["placa","conductor","tipo_unidad","sub_fundo","area","centro_costo","tipo_combustible","cod_sap"];   // siempre como texto (ceros a la izquierda)
+const ACU_ID = "acuerdos", ACU_SEG = "acuerdos_seg", ACU_GER = "acuerdos_ger";
+const PLA_ACUERDOS = [
+  { id: ACU_ID,  nombre: "Acuerdos · Registrar", version: 1, activa: true, campos: [], mod_eval: "soporte", fija: true },
+  { id: ACU_SEG, nombre: "Acuerdos · Seguimiento (estado, conclusión y sustento)", version: 1, activa: true, campos: [], mod_eval: "soporte", fija: true },
+  { id: ACU_GER, nombre: "Acuerdos · Gerencia agrícola (observación)", version: 1, activa: true, campos: [], mod_eval: "soporte", fija: true }
+];
 const PLA_COMBUSTIBLE = { id: COMB_ID, nombre: "Reserva de combustible", version: 1, activa: true, campos: [], mod_eval: "soporte", fija: true };
 
 // Módulos de evaluación (el módulo "Agrícola" es de administración y no recibe registros)
@@ -150,10 +156,10 @@ function doPost(e) {
   // Las fotos pesan y tardan en Drive: no deben hacer esperar a los demás celulares, así que no usan el bloqueo general.
   try {
     const d0 = JSON.parse(e.postData.contents);
-    if (d0 && d0.accion === "foto_subir") {
+    if (d0 && (d0.accion === "foto_subir" || d0.accion === "acuerdo_archivo")) {
       const us0 = autenticar_(d0.token);
       if (!us0) return salida({ ok: false, error: "sesion" });
-      return salida(fotoSubir_(d0, us0));
+      return salida(d0.accion === "foto_subir" ? fotoSubir_(d0, us0) : acuerdoArchivo_(d0, us0));
     }
   } catch (err) {
     return salida({ ok: false, error: String(err) });
@@ -176,6 +182,14 @@ function doPost(e) {
         return salida(configObtener_(d, us));
       case "clave_cambiar":
         return salida(claveCambiar_(d, us));
+      case "acuerdo_listar":
+        return salida(acuerdoListar_(d, us));
+      case "acuerdo_guardar":
+        return salida(acuerdoGuardar_(d, us));
+      case "acuerdo_anular":
+        return salida(acuerdoAnular_(d, us));
+      case "acuerdo_archivo_quitar":
+        return salida(acuerdoArchivoQuitar_(d, us));
       case "usuario_listar":
       case "usuario_guardar":
       case "usuario_estado":
@@ -1235,7 +1249,7 @@ function normCfg_(c) {
   (Array.isArray(c.capas) ? c.capas : []).forEach(x => { const t = limpiar_(x); if (t && capas.indexOf(t) < 0) capas.push(t); });
   const nums = o => { const r = {}; capas.slice(0, 4).forEach(k => { const n = Math.floor(Number(o && o[k])); if (n >= 1 && n <= 99) r[k] = n; }); return r; };
   return { nivel: nivel, turno: turno, fecha_editable: !!c.fecha_editable, semana_cultivo: !!c.semana_cultivo, capas: capas.slice(0, 4),
-           sector: c.sector === "si" ? "si" : "no", limites: nums(c.limites), minimos: nums(c.minimos),
+           sector: c.sector === "si" ? "si" : "no", plegables: !!c.plegables, limites: nums(c.limites), minimos: nums(c.minimos),
            fotos_max: [0, 1, 3, 5].indexOf(Number(c.fotos_max)) >= 0 ? Number(c.fotos_max) : (c.fotos_max === undefined ? 3 : 0) };
 }
 
@@ -1298,7 +1312,7 @@ function validarPlantilla_(p, previa) {
       const f = c.formula;
       if (!f || OPS_FORMULA.indexOf(f.op) < 0) return { error: "Elige la operación del campo calculado «" + c.nombre + "»" };
       const dos = f.op === "resta" || f.op === "division" || f.op === "porcentaje";
-      if ((dos && f.campos.length !== 2) || (!dos && f.campos.length < 2)) return { error: "El cálculo de «" + c.nombre + "» necesita " + (dos ? "exactamente 2" : "al menos 2") + " campos" };
+      if ((dos && f.campos.length !== 2) || (!dos && f.campos.length < (f.op === "presencia" ? 1 : 2))) return { error: "El cálculo de «" + c.nombre + "» necesita " + (dos ? "exactamente 2" : "al menos 2") + " campos" };
       c.obligatorio = false; c.min = ""; c.max = ""; c.defecto = ""; c.recordar = false; c.contador = false;
     } else c.formula = null;
   }
@@ -1308,7 +1322,8 @@ function validarPlantilla_(p, previa) {
     for (let k = 0; k < c.formula.campos.length; k++) {
       const r = campos.find(x => x.clave === c.formula.campos[k]);
       if (!r || r.clave === c.clave) return { error: "El cálculo de «" + c.nombre + "» usa un campo que no existe" };
-      if (["conteo", "entero", "decimal"].indexOf(r.tipo) < 0) return { error: "El cálculo de «" + c.nombre + "» solo puede usar campos numéricos (" + r.nombre + " no lo es)" };
+      const antes = r && r.tipo === "calculado" && campos.indexOf(r) < i;       // un calculado puede usar otro calculado que esté antes en la lista
+      if (["conteo", "entero", "decimal"].indexOf(r.tipo) < 0 && !antes) return { error: "El cálculo de «" + c.nombre + "» solo puede usar campos numéricos (" + r.nombre + " no lo es)" };
     }
   }
   if (cfg.capas.length) {
@@ -1447,7 +1462,7 @@ function sembrarPlantillaAxilas_() {
 const TRIPS_NOMBRE = "Eval. Trips";
 function sembrarPlantillaTrips_() {
   const pr = PropertiesService.getScriptProperties();
-  if (pr.getProperty("SEMILLA_TRIPS_V14")) return;
+  if (pr.getProperty("SEMILLA_TRIPS_V14") || pr.getProperty("SEMILLA_PLAGAS_V15")) return;
   if (!plantillas_().some(x => x.nombre.toLowerCase() === TRIPS_NOMBRE.toLowerCase())) {
     const cnt = (clave, nombre, grupo, extra) => Object.assign({ clave: clave, nombre: nombre, tipo: "conteo", grupo: grupo, capa: "Planta", obligatorio: true, min: 0, defecto: 0, activo: true }, extra || {});
     const campos = [
@@ -1471,6 +1486,84 @@ function sembrarPlantillaTrips_() {
     subirVersion_();
   }
   pr.setProperty("SEMILLA_TRIPS_V14", "1");
+}
+
+/* ============================ CARTILLA ÚNICA "Evaluación fitosanitaria - Plagas" ============================ */
+
+// Una sola cartilla para todo lo que se evalúa en la parada: Sector > Parada (mín. 3) > Planta (2 por parada).
+// Cada variable es un bloque plegable. Lo calculado (totales, planta infestada) sale solo.
+//   s = sección · k = clave · n = nombre · it = [sufijo, nombre, (tipo)] · tot = [sufijo, nombre, [sufijos que suma]] · inf = lleva «planta infestada»
+const PLAGAS_NOMBRE = "Evaluación fitosanitaria - Plagas";
+const PLG_SPEC = [
+  { s: "1. Insectos picadores chupadores", k: "pulgones", n: "Pulgones", inf: 1, it: [["ind", "N° individuos"], ["brotes_inf", "N° brotes infestados"]] },
+  { s: "1. Insectos picadores chupadores", k: "mosca_blanca", n: "Mosca blanca", inf: 1, it: [["adultos", "N° adultos"], ["ninfas", "N° ninfas"], ["brotes_inf", "N° brotes infestados"]], tot: ["total", "N° individuos totales (adultos + ninfas)", ["adultos", "ninfas"]] },
+  { s: "1. Insectos picadores chupadores", k: "cigarrita", n: "Cigarrita verde", inf: 1, it: [["ind", "N° individuos"], ["brotes_inf", "N° brotes infestados"]] },
+  { s: "1. Insectos picadores chupadores", k: "membracidos", n: "Membrácidos", inf: 1, it: [["ind", "N° individuos"], ["brotes_inf", "N° brotes infestados"]] },
+  { s: "1. Insectos picadores chupadores", k: "trips", n: "Trips tabaci", inf: 1,
+    it: [["ninfas_brotes", "N° ninfas en brotes"], ["adultos_brotes", "N° adultos en brotes"], ["ninfas_flores", "N° ninfas en flores"], ["adultos_flores", "N° adultos en flores"], ["brotes_dan", "N° brotes dañados"], ["flores_dan", "N° flores dañadas"]],
+    tot: ["total", "N° individuos totales (ninfas + adultos, brotes y flores)", ["ninfas_brotes", "adultos_brotes", "ninfas_flores", "adultos_flores"]] },
+  { s: "2. Lepidópteros", k: "heliothis", n: "Heliothis virescens", inf: 1, lep: 1 },
+  { s: "2. Lepidópteros", k: "spodoptera", n: "Spodoptera frugiperda", inf: 1, lep: 1 },
+  { s: "2. Lepidópteros", k: "argyrotaenia", n: "Argyrotaenia sp", inf: 1, lep: 1 },
+  { s: "2. Lepidópteros", k: "medidor", n: "Gusano medidor", inf: 1, lep: 1 },
+  { s: "2. Lepidópteros", k: "complejo_lepi", n: "Complejo de lepidópteros", it: [], tot: ["larvas_tot", "N° larvas totales (Heliothis + Spodoptera + Argyrotaenia + Gusano medidor)", ["@heliothis_larvas_tot", "@spodoptera_larvas_tot", "@argyrotaenia_larvas_tot", "@medidor_larvas_tot"]] },
+  { s: "3. Ácaros", k: "acaro_blanco", n: "Ácaro blanco", inf: 1, it: [["ind", "N° individuos"], ["hojas_dan", "N° hojas maduras dañadas"]] },
+  { s: "3. Ácaros", k: "aranita_roja", n: "Arañita roja", inf: 1, it: [["ind", "N° individuos"], ["hojas_dan", "N° hojas maduras dañadas"]] },
+  { s: "3. Ácaros", k: "acaros_otros", n: "Otros ácaros", inf: 1, it: [["ind", "N° individuos"], ["dan", "N° dañados"]] },
+  { s: "4. Benéficos", k: "abejas", n: "Abejas", it: [["ind", "N° individuos"]] },
+  { s: "4. Benéficos", k: "chrysoperla", n: "Chrysoperla sp", it: [["ind", "N° individuos"]] },
+  { s: "4. Benéficos", k: "coccinelidos", n: "Coccinélidos", it: [["ind", "N° individuos"]] },
+  { s: "4. Benéficos", k: "cryptolaemus", n: "Cryptolaemus sp", it: [["ind", "N° individuos"]] },
+  { s: "4. Benéficos", k: "aranas", n: "Arañas", it: [["ind", "N° individuos"]] },
+  { s: "4. Benéficos", k: "benef_otros", n: "Otros benéficos", it: [["ind", "N° individuos"]] },
+  { s: "5. Enfermedades", k: "botrytis", n: "Botrytis cinerea", inf: 1, it: [["flores_inf", "N° flores infestadas"], ["bayas_inf", "N° bayas infestadas"]] },
+  { s: "5. Enfermedades", k: "fumagina", n: "Fumagina", inf: 1, it: [["brotes_fum", "N° brotes con fumagina"]] },
+  { s: "5. Enfermedades", k: "enf_otros", n: "Otras enfermedades", inf: 1, it: [["inf", "N° infectados"]] },
+  { s: "6. Malezas", k: "malezas", n: "Malezas", it: [["cobertura", "% de cobertura por m²", "decimal"]] }
+];
+function plagasCampos_() {
+  const L = [{ clave: "num_parada", nombre: "N° de parada", tipo: "conteo", grupo: "Parada", capa: "Parada", obligatorio: true, min: 1, defecto: 1, contador: true, activo: true },
+             { clave: "num_planta", nombre: "N° de planta (2 por parada)", tipo: "conteo", grupo: "Planta", capa: "Planta", obligatorio: true, min: 1, defecto: 1, contador: true, activo: true }];
+  PLG_SPEC.forEach(v => {
+    const grupo = v.s.replace(/^\d+\.\s*/, "") + " › " + v.n;
+    let it = v.it || [], tot = v.tot, ks = [];
+    if (v.lep) {
+      it = [["posturas", "N° posturas"], ["larvas_peq", "N° larvas pequeñas"], ["larvas_gra", "N° larvas grandes"], ["brotes_dan", "N° brotes dañados"], ["flores_dan", "N° flores dañadas"], ["bayas_dan", "N° bayas dañadas"]];
+      tot = ["larvas_tot", "N° larvas totales (pequeñas + grandes)", ["larvas_peq", "larvas_gra"]];
+    }
+    it.forEach(x => {
+      const dec = x[2] === "decimal";
+      L.push({ clave: v.k + "_" + x[0], nombre: x[1], tipo: dec ? "decimal" : "conteo", grupo: grupo, capa: "Planta", obligatorio: true, min: 0, max: dec ? 100 : "", defecto: 0, unidad: dec ? "%" : "", activo: true });
+      ks.push(v.k + "_" + x[0]);
+    });
+    if (tot) L.push({ clave: v.k + "_" + tot[0], nombre: tot[1], tipo: "calculado", grupo: grupo, capa: "Planta", obligatorio: false,
+                      formula: { op: "suma", campos: tot[2].map(z => z.charAt(0) === "@" ? z.slice(1) : v.k + "_" + z) }, activo: true });
+    if (v.inf) L.push({ clave: v.k + "_infestada", nombre: "Planta infestada (1 = sí, 0 = no)", tipo: "calculado", grupo: grupo, capa: "Planta", obligatorio: false,
+                        formula: { op: "presencia", campos: ks.slice() }, activo: true });
+  });
+  return L.map(normCampo_);
+}
+// Une todo en una sola cartilla: reemplaza la definición de «Evaluación fitosanitaria - Plagas» (sus campos anteriores quedan ocultos, no se pierde nada)
+// y deja inactiva la «Eval. Trips» de la versión 14 (sus datos se conservan en su hoja).
+function sembrarPlantillaPlagas_() {
+  const pr = PropertiesService.getScriptProperties();
+  if (pr.getProperty("SEMILLA_PLAGAS_V15")) return;
+  const lista = plantillas_();
+  const sh = hojaPlantillas_();
+  const nuevos = plagasCampos_();
+  const cfg = normCfg_({ nivel: "valvula", turno: "opcional", sector: "si", capas: ["Parada", "Planta"], limites: { Planta: 2 }, minimos: { Parada: 3 }, fotos_max: 3, plegables: true });
+  const previa = lista.find(x => x.nombre.toLowerCase() === PLAGAS_NOMBRE.toLowerCase());
+  if (previa) {
+    const ocultos = previa.campos.filter(a => !nuevos.some(c => c.clave === a.clave)).map(a => Object.assign({}, a, { activo: false, capa: "", contador: false, obligatorio: false }));
+    sh.getRange(previa.fila, 1, 1, PLA_COLS.length).setValues([[previa.id, previa.nombre, previa.version + 1, "SI", JSON.stringify(nuevos.concat(ocultos)), new Date(), previa.mod_eval, JSON.stringify(cfg)]]);
+  } else {
+    asegurarTamano_(sh, sh.getLastRow() + 1, PLA_COLS.length);
+    sh.appendRow([Utilities.getUuid(), PLAGAS_NOMBRE, 1, "SI", JSON.stringify(nuevos), new Date(), "fitosanidad", JSON.stringify(cfg)]);
+  }
+  const trips = lista.find(x => x.nombre.toLowerCase() === TRIPS_NOMBRE.toLowerCase());
+  if (trips) sh.getRange(trips.fila, 4).setValue("NO");
+  pr.setProperty("SEMILLA_PLAGAS_V15", "1");
+  subirVersion_();
 }
 
 /* ============================ CACHÉ (para que 80 celulares no lean las hojas una y otra vez) ============================ */
@@ -1642,11 +1735,11 @@ function configObtener_(d, us) {
   cerrarCampanasVencidas_(false);
   sembrarPlantillaPoda_();
   sembrarPlantillaAxilas_();
-  sembrarPlantillaTrips_();
+  sembrarPlantillaPlagas_();
   const v = versionCfg_();
   if (Number(d.version) === v) return { ok: true, cambio: false, version: v };
   let maestra = maestraCache_();
-  let pl = plantillasCache_().concat([PLA_COMBUSTIBLE]).map(p => ({ id: p.id, nombre: p.nombre, version: p.version, activa: p.activa, campos: p.campos, mod_eval: p.mod_eval, fija: !!p.fija, cfg: p.cfg || normCfg_({}) }));
+  let pl = plantillasCache_().concat([PLA_COMBUSTIBLE], PLA_ACUERDOS).map(p => ({ id: p.id, nombre: p.nombre, version: p.version, activa: p.activa, campos: p.campos, mod_eval: p.mod_eval, fija: !!p.fija, cfg: p.cfg || normCfg_({}) }));
   let umb = [], fun = [], vars = [], plc = [], are = [];
   if (us.rol === "admin") {
     umb = umbrales_();
@@ -2244,4 +2337,232 @@ function ruta_(d) {
     }
   });
   return { ok: true, desde: desde, hasta: hasta, puntos: pts, truncado: truncado };
+}
+
+
+/* ============================ SOPORTE · ACUERDOS ============================ */
+// Acuerdos de recorridos de campo y comités. Permisos (se asignan como "plantillas" del usuario):
+//   acuerdos      → registrar acuerdos y ver los que registró
+//   acuerdos_seg  → ver todos, marcar cumplimiento, conclusión y subir/quitar sustento
+//   acuerdos_ger  → ver todos y escribir la observación de gerencia agrícola
+// El administrador puede todo. "Dentro / fuera de plazo" se calcula solo (fecha real vs fecha de cumplimiento).
+const HOJA_ACU = "Acuerdos", HOJA_ACU_ARCH = "Acuerdos_Archivos", HOJA_ACU_HIST = "Acuerdos_Historial";
+const ACU_COLS = ["id","fecha","fundo","jefatura","origen","responsable","acuerdo","motivo","fecha_cumplimiento","estado","fecha_real",
+                  "plazo","conclusion","obs_gerencia","n_archivos","registrado_por","creado","actualizado_por","actualizado","anulado"];
+const ACU_FECHAS = ["fecha","fecha_cumplimiento","fecha_real"];
+const ACU_ESTADOS = ["PENDIENTE","CUMPLIDO","NO CUMPLIDO"];
+const ACU_ORIGENES = ["Recorrido de campo","Comité","Otro"];
+const ACU_MAX_B64 = 9000000;      // ~6,5 MB por archivo
+const ACU_TIPOS = { "image/jpeg": "jpg", "image/png": "png", "application/pdf": "pdf",
+  "application/msword": "doc", "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+  "application/vnd.ms-excel": "xls", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+  "text/plain": "txt", "application/vnd.ms-powerpoint": "ppt", "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx" };
+
+function acuPerm_(us) {
+  const adm = us.rol === "admin", pl = us.plantillas || [];
+  return { admin: adm, reg: adm || pl.indexOf(ACU_ID) >= 0 || pl.indexOf(ACU_SEG) >= 0,
+           seg: adm || pl.indexOf(ACU_SEG) >= 0, ger: adm || pl.indexOf(ACU_GER) >= 0 };
+}
+function hojaAcu_(nombre, cols, textoCols) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(nombre);
+  if (!sh) {
+    sh = ss.insertSheet(nombre);
+    asegurarTamano_(sh, 2, cols.length);
+    sh.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight("bold");
+    sh.setFrozenRows(1);
+    (textoCols || []).forEach(c => sh.getRange(1, cols.indexOf(c) + 1, sh.getMaxRows(), 1).setNumberFormat("@"));
+  }
+  return sh;
+}
+function acuHoja_() { return hojaAcu_(HOJA_ACU, ACU_COLS, ACU_FECHAS.concat(["id"])); }
+function acuLeer_() {
+  const sh = acuHoja_(), n = sh.getLastRow();
+  if (n < 2) return [];
+  const vals = sh.getRange(2, 1, n - 1, ACU_COLS.length).getValues();
+  const out = [];
+  vals.forEach((v, i) => {
+    if (!String(v[0] || "").trim()) return;
+    const o = { fila: i + 2 };
+    ACU_COLS.forEach((c, j) => { o[c] = ACU_FECHAS.indexOf(c) >= 0 ? fechaTxt_(v[j]) : (v[j] instanceof Date ? v[j].toISOString() : String(v[j] === undefined || v[j] === null ? "" : v[j])); });
+    o.n_archivos = Number(o.n_archivos) || 0;
+    out.push(o);
+  });
+  return out;
+}
+function acuEscribir_(o) {
+  const sh = acuHoja_();
+  const fila = ACU_COLS.map(c => o[c] === undefined || o[c] === null ? "" : o[c]);
+  if (o.fila) { sh.getRange(o.fila, 1, 1, ACU_COLS.length).setValues([fila]); return o.fila; }
+  asegurarTamano_(sh, sh.getLastRow() + 1, ACU_COLS.length);
+  sh.appendRow(fila);
+  return sh.getLastRow();
+}
+function acuPlazo_(o) {
+  if (o.estado === "CUMPLIDO") return o.fecha_real && o.fecha_real <= o.fecha_cumplimiento ? "DENTRO DE PLAZO" : "FUERA DE PLAZO";
+  if (o.estado === "NO CUMPLIDO") return "FUERA DE PLAZO";
+  return hoy_() > o.fecha_cumplimiento ? "VENCIDO" : "EN PLAZO";
+}
+function acuHist_(id, us, texto) {
+  const sh = hojaAcu_(HOJA_ACU_HIST, ["fecha","acuerdo_id","usuario","cambio"]);
+  asegurarTamano_(sh, sh.getLastRow() + 1, 4);
+  sh.appendRow([new Date(), id, us.usuario, texto]);
+}
+function acuArchivos_() {
+  const sh = hojaAcu_(HOJA_ACU_ARCH, ["acuerdo_id","archivo_id","nombre","tipo","enlace","subido_por","subido","drive_id"]);
+  const n = sh.getLastRow();
+  if (n < 2) return [];
+  return sh.getRange(2, 1, n - 1, 8).getValues().filter(v => v[0]).map((v, i) => ({
+    fila: i + 2, acuerdo_id: String(v[0]), archivo_id: String(v[1]), nombre: String(v[2]), tipo: String(v[3]),
+    enlace: String(v[4]), subido_por: String(v[5]), subido: v[6] instanceof Date ? v[6].toISOString() : String(v[6]), drive_id: String(v[7])
+  }));
+}
+function acuVisible_(o, us, pm) { return pm.seg || pm.ger || o.registrado_por === us.usuario; }
+function acuSalida_(o, archivos) {
+  const r = {};
+  ACU_COLS.forEach(c => { r[c] = o[c]; });
+  r.plazo = acuPlazo_(o);
+  r.archivos = (archivos[o.id] || []).map(a => ({ archivo_id: a.archivo_id, nombre: a.nombre, tipo: a.tipo, enlace: a.enlace, subido_por: a.subido_por }));
+  return r;
+}
+
+function acuerdoListar_(d, us) {
+  const pm = acuPerm_(us);
+  if (!pm.reg && !pm.ger) return fallo_("No tienes permiso para ver acuerdos");
+  const arch = {};
+  acuArchivos_().forEach(a => { (arch[a.acuerdo_id] = arch[a.acuerdo_id] || []).push(a); });
+  const lista = acuLeer_().filter(o => o.anulado !== "SI" && acuVisible_(o, us, pm)).map(o => acuSalida_(o, arch));
+  lista.sort((a, b) => (a.fecha_cumplimiento < b.fecha_cumplimiento ? -1 : a.fecha_cumplimiento > b.fecha_cumplimiento ? 1 : 0));
+  return { ok: true, acuerdos: lista, permisos: { registrar: pm.reg, seguimiento: pm.seg, gerencia: pm.ger, admin: pm.admin }, hoy: hoy_() };
+}
+
+function acuerdoGuardar_(d, us) {
+  const pm = acuPerm_(us), a = d.acuerdo || {};
+  const id = String(a.id || "");
+  if (!/^[\w\-]{6,60}$/.test(id)) return fallo_("Código de acuerdo no válido");
+  const todos = acuLeer_();
+  const prev = todos.find(o => o.id === id);
+  const txt = (v, max) => limpiar_(v).slice(0, max);
+  if (!prev) {
+    if (!pm.reg) return fallo_("No tienes permiso para registrar acuerdos");
+    const o = {
+      id: id, fecha: String(a.fecha || ""), fundo: txt(a.fundo, 80), jefatura: txt(a.jefatura, 60),
+      origen: canon_(a.origen, ACU_ORIGENES) || "Recorrido de campo",
+      responsable: txt(a.responsable, 80), acuerdo: String(a.acuerdo || "").trim().slice(0, 1500), motivo: String(a.motivo || "").trim().slice(0, 1500),
+      fecha_cumplimiento: String(a.fecha_cumplimiento || ""), estado: "PENDIENTE", fecha_real: "", plazo: "", conclusion: "", obs_gerencia: "",
+      n_archivos: 0, registrado_por: us.usuario, creado: new Date(), actualizado_por: "", actualizado: "", anulado: ""
+    };
+    if (!fechaValida_(o.fecha)) return fallo_("La fecha del acuerdo no es válida");
+    if (!fechaValida_(o.fecha_cumplimiento)) return fallo_("La fecha de cumplimiento no es válida");
+    if (o.fecha_cumplimiento < o.fecha) return fallo_("La fecha de cumplimiento no puede ser anterior a la fecha del acuerdo");
+    if (!o.fundo) return fallo_("Falta el fundo");
+    if (!o.responsable) return fallo_("Falta el responsable");
+    if (!o.acuerdo) return fallo_("Falta la descripción del acuerdo");
+    o.plazo = acuPlazo_(o);
+    acuEscribir_(o);
+    acuHist_(id, us, "Registrado");
+    return { ok: true, creado: true, id: id };
+  }
+  if (prev.anulado === "SI") return fallo_("El acuerdo está anulado");
+  const cambios = [];
+  const set = (campo, valor) => { if (String(prev[campo]) !== String(valor)) { cambios.push(campo + ": " + (prev[campo] || "—") + " → " + (valor || "—")); prev[campo] = valor; } };
+  // datos del acuerdo: administrador, seguimiento, o quien lo registró mientras siga pendiente
+  const puedeBase = pm.admin || pm.seg || (prev.registrado_por === us.usuario && prev.estado === "PENDIENTE");
+  if (puedeBase && a.acuerdo !== undefined) {
+    const f = String(a.fecha || prev.fecha), fc = String(a.fecha_cumplimiento || prev.fecha_cumplimiento);
+    if (!fechaValida_(f) || !fechaValida_(fc)) return fallo_("Las fechas no son válidas");
+    if (fc < f) return fallo_("La fecha de cumplimiento no puede ser anterior a la fecha del acuerdo");
+    const fundo = txt(a.fundo, 80), resp = txt(a.responsable, 80), desc = String(a.acuerdo || "").trim().slice(0, 1500);
+    if (!fundo || !resp || !desc) return fallo_("Faltan fundo, responsable o descripción");
+    set("fecha", f); set("fecha_cumplimiento", fc); set("fundo", fundo); set("responsable", resp); set("acuerdo", desc);
+    set("jefatura", txt(a.jefatura, 60)); set("origen", canon_(a.origen, ACU_ORIGENES) || prev.origen);
+    set("motivo", String(a.motivo || "").trim().slice(0, 1500));
+  }
+  if (a.estado !== undefined || a.conclusion !== undefined) {
+    if (!pm.seg) return fallo_("No tienes permiso para el seguimiento");
+    const est = a.estado === undefined ? prev.estado : canon_(a.estado, ACU_ESTADOS);
+    if (!est) return fallo_("Estado no válido");
+    let fr = a.fecha_real === undefined ? prev.fecha_real : String(a.fecha_real || "");
+    if (est === "CUMPLIDO") {
+      if (!fr) fr = hoy_();
+      if (!fechaValida_(fr)) return fallo_("La fecha real de cumplimiento no es válida");
+      if (fr > hoy_()) return fallo_("La fecha real no puede ser futura");
+    } else fr = "";
+    set("estado", est); set("fecha_real", fr);
+    if (a.conclusion !== undefined) set("conclusion", String(a.conclusion || "").trim().slice(0, 1500));
+  }
+  if (a.obs_gerencia !== undefined) {
+    if (!pm.ger) return fallo_("No tienes permiso para la observación de gerencia");
+    set("obs_gerencia", String(a.obs_gerencia || "").trim().slice(0, 1500));
+  }
+  if (!cambios.length) return { ok: true, sinCambios: true, id: id };
+  prev.plazo = acuPlazo_(prev);
+  prev.actualizado_por = us.usuario; prev.actualizado = new Date();
+  acuEscribir_(prev);
+  acuHist_(id, us, cambios.join(" | ").slice(0, 900));
+  return { ok: true, id: id };
+}
+
+function acuerdoAnular_(d, us) {
+  const pm = acuPerm_(us), id = String(d.id || "");
+  const o = acuLeer_().find(x => x.id === id);
+  if (!o) return fallo_("No se encontró el acuerdo");
+  if (!(pm.admin || (o.registrado_por === us.usuario && o.estado === "PENDIENTE"))) return fallo_("No tienes permiso para anular este acuerdo");
+  o.anulado = "SI"; o.actualizado_por = us.usuario; o.actualizado = new Date();
+  acuEscribir_(o);
+  acuHist_(id, us, "Anulado" + (d.motivo ? ": " + limpiar_(d.motivo).slice(0, 200) : ""));
+  return { ok: true };
+}
+
+function carpetaAcuerdos_() {
+  const props = PropertiesService.getScriptProperties();
+  const id = props.getProperty("ACUERDOS_CARPETA");
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) { /* se vuelve a crear */ } }
+  const f = DriveApp.createFolder("Sustento de acuerdos - " + SpreadsheetApp.getActiveSpreadsheet().getName());
+  props.setProperty("ACUERDOS_CARPETA", f.getId());
+  return f;
+}
+// Sin el bloqueo general (los archivos pesan). Idempotente por archivo_id: un reintento no duplica.
+function acuerdoArchivo_(d, us) {
+  const pm = acuPerm_(us), id = String(d.acuerdo_id || "");
+  const cid = String(d.archivo_id || "");
+  if (!/^[\w\-]{6,60}$/.test(id) || !/^[\w\-]{4,40}$/.test(cid)) return fallo_("Datos del archivo no válidos");
+  const o = acuLeer_().find(x => x.id === id);
+  if (!o || o.anulado === "SI") return fallo_("No se encontró el acuerdo");
+  if (!(pm.seg || (o.registrado_por === us.usuario && pm.reg))) return fallo_("No tienes permiso para adjuntar archivos");
+  let b64 = String(d.data || "");
+  const m = /^data:([\w.+\-\/]+);base64,/.exec(b64);
+  const tipo = m ? m[1] : String(d.tipo || "");
+  if (m) b64 = b64.slice(m[0].length);
+  if (!ACU_TIPOS[tipo]) return fallo_("Tipo de archivo no permitido (usa imagen, PDF, Word, Excel, PowerPoint o texto)");
+  if (!b64 || b64.length > ACU_MAX_B64) return fallo_("Archivo vacío o demasiado grande (máx. 6 MB)");
+  const base = limpiar_(d.nombre || "archivo").replace(/\.[A-Za-z0-9]{1,5}$/, "").replace(/[^\w\- ]/g, "_").slice(0, 60) || "archivo";
+  const nombre = cid + "_" + base + "." + ACU_TIPOS[tipo];
+  const sh = hojaAcu_(HOJA_ACU_ARCH, ["acuerdo_id","archivo_id","nombre","tipo","enlace","subido_por","subido","drive_id"]);
+  if (acuArchivos_().some(a => a.archivo_id === cid)) return { ok: true, repetida: true };
+  const carpeta = subcarpeta_(carpetaAcuerdos_(), id);
+  const archivo = carpeta.createFile(Utilities.newBlob(Utilities.base64Decode(b64), tipo, nombre));
+  const lock = LockService.getDocumentLock();
+  lock.waitLock(20000);
+  try {
+    asegurarTamano_(sh, sh.getLastRow() + 1, 8);
+    sh.appendRow([id, cid, nombre, tipo, archivo.getUrl(), us.usuario, new Date(), archivo.getId()]);
+    const fresco = acuLeer_().find(x => x.id === id);
+    if (fresco) acuHoja_().getRange(fresco.fila, ACU_COLS.indexOf("n_archivos") + 1).setValue(acuArchivos_().filter(a => a.acuerdo_id === id).length);
+    acuHist_(id, us, "Archivo adjunto: " + nombre);
+  } finally { lock.releaseLock(); }
+  return { ok: true, archivo_id: cid, enlace: archivo.getUrl(), nombre: nombre };
+}
+function acuerdoArchivoQuitar_(d, us) {
+  const pm = acuPerm_(us);
+  if (!pm.seg) return fallo_("No tienes permiso para quitar archivos");
+  const a = acuArchivos_().find(x => x.archivo_id === String(d.archivo_id || ""));
+  if (!a) return fallo_("No se encontró el archivo");
+  try { DriveApp.getFileById(a.drive_id).setTrashed(true); } catch (e) { /* ya no estaba */ }
+  const sh = hojaAcu_(HOJA_ACU_ARCH, ["acuerdo_id","archivo_id","nombre","tipo","enlace","subido_por","subido","drive_id"]);
+  sh.deleteRow(a.fila);
+  const o = acuLeer_().find(x => x.id === a.acuerdo_id);
+  if (o) acuHoja_().getRange(o.fila, ACU_COLS.indexOf("n_archivos") + 1).setValue(acuArchivos_().filter(x => x.acuerdo_id === o.id).length);
+  acuHist_(a.acuerdo_id, us, "Archivo quitado: " + a.nombre);
+  return { ok: true };
 }

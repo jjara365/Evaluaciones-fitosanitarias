@@ -62,6 +62,15 @@ input[type=checkbox]{width:auto;margin-right:8px;transform:scale(1.3)}
 .contador input{width:66px;text-align:center;font-size:22px;font-weight:700;padding:10px 4px}
 .btn{display:block;width:100%;padding:15px;font-size:18px;font-weight:700;border:0;border-radius:12px;background:var(--pri);color:#fff;margin-top:10px}
 .btn.sec{background:var(--card);color:var(--pri-osc);border:2px solid var(--pri)}
+.acu-item{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--borde);border-radius:12px;padding:10px 12px;margin-bottom:8px;color:var(--texto);font-size:15px}
+.acu-item b{display:block;font-size:16px;margin-bottom:2px}
+.acu-item small{color:var(--tenue);display:block}
+.acu-b{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:2px 9px;margin-right:6px;background:var(--suave);color:var(--texto)}
+.acu-b.ok{background:#d7f0dd;color:#14532d}.acu-b.mal{background:#fde0de;color:#8a1c14}.acu-b.av{background:#fdecc8;color:#7a4b00}
+.acu-res{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center;margin-top:8px}
+.acu-res div{background:var(--suave);border-radius:10px;padding:6px 2px}.acu-res b{display:block;font-size:20px}.acu-res span{font-size:11px;color:var(--tenue)}
+.acu-arch{display:flex;gap:8px;align-items:center;margin:6px 0}.acu-arch a{flex:1;word-break:break-all;color:var(--pri-osc)}
+.acu-arch button{width:auto;flex:0 0 auto;padding:6px 10px;font-size:14px;border:1.5px solid var(--rojo);color:var(--rojo);background:var(--card);border-radius:8px}
 .btn.peligro{background:var(--card);color:var(--rojo);border:2px solid var(--rojo)}
 .btn:disabled{opacity:.5}
 .barra-guardar{position:fixed;left:0;right:0;bottom:56px;padding:8px 12px;background:linear-gradient(transparent,var(--fondo) 30%);z-index:4}
@@ -167,6 +176,14 @@ textarea{min-height:110px}
 #avanzar-capas .btn:disabled{opacity:.4}
 #ctx-prog{font-size:12.5px;color:var(--tenue);margin-top:4px}
 #ctx-prog.mal{color:#b45309;font-weight:600}
+.gp-bar{display:flex;align-items:center;gap:8px;width:100%;border:0;background:transparent;padding:4px 0;text-align:left;font-size:15px;font-weight:700;color:var(--txt)}
+.gp-bar .fl{width:18px;font-size:16px}
+.gp-bar .gt{flex:1;min-width:0}
+.gp-bar .gb{font-size:12px;font-weight:700;color:#fff;background:#b45309;border-radius:999px;padding:1px 8px}
+.gp-bar .gb:empty{display:none}
+.gp-body[hidden]{display:none}
+.gp-todo{display:flex;gap:8px;margin:0 0 8px}
+.gp-todo .btn{margin:0;padding:7px 8px;font-size:13px}
 </style>
 </head>
 <body>
@@ -566,6 +583,8 @@ textarea{min-height:110px}
         <label><input type="checkbox" id="ed-fecha"> Permitir cambiar la fecha (por defecto hoy; no se aceptan fechas futuras)</label>
         <label><input type="checkbox" id="ed-semana"> Calcular la semana de cultivo (desde el inicio de campaña del lote)</label>
       </div>
+      <label for="ed-plegables">Aspecto del formulario</label>
+      <select id="ed-plegables"><option value="0">Todos los grupos abiertos</option><option value="1">Cada grupo es un bloque plegable (recomendado con muchas variables)</option></select>
       <label for="ed-sector">Sector (A, B, C…) dentro del lote</label>
       <select id="ed-sector"><option value="no">No pedir sector</option><option value="si">Pedir sector (obligatorio)</option></select>
       <label for="ed-fotos">Fotos por evaluación</label>
@@ -695,6 +714,61 @@ textarea{min-height:110px}
   <p class="ayuda" style="text-align:center">Versión 12.0 · Los datos quedan en este celular hasta que se envían a la hoja central.</p>
 </section>
 
+<!-- ================= ACUERDOS (módulo Soporte) ================= -->
+<section id="s-acuerdos">
+  <div class="card aviso" id="ac-cola" hidden></div>
+  <div class="card">
+    <label style="margin-bottom:0">Acuerdos de recorridos y comités</label>
+    <div class="acu-res" id="ac-res"></div>
+    <button class="btn" id="ac-nuevo">＋ Nuevo acuerdo</button>
+    <label for="ac-fest">Mostrar</label>
+    <select id="ac-fest"><option value="">Todos</option><option value="pend">Pendientes (en plazo)</option><option value="venc">Vencidos sin cumplir</option><option value="dentro">Cumplidos dentro de plazo</option><option value="fuera">Cumplidos fuera de plazo</option><option value="nocum">No cumplidos</option></select>
+    <label for="ac-ffundo">Fundo</label><select id="ac-ffundo"></select>
+    <label for="ac-fbusca">Buscar responsable o texto</label>
+    <input id="ac-fbusca" type="search" autocomplete="off">
+    <p class="ayuda" id="ac-info"></p>
+  </div>
+  <div id="ac-lista"></div>
+</section>
+<section id="s-acuerdo">
+  <div class="card">
+    <label id="ad-titulo" style="margin-bottom:0">Nuevo acuerdo</label>
+    <p class="ayuda" id="ad-quien"></p>
+    <div class="fila"><div><label for="ad-fecha">Fecha del acuerdo</label><input id="ad-fecha" type="date"></div>
+    <div><label for="ad-origen">Origen</label><select id="ad-origen"><option>Recorrido de campo</option><option>Comité</option><option>Otro</option></select></div></div>
+    <label for="ad-fundo">Fundo</label><input id="ad-fundo" list="dl-ad-fundo" autocomplete="off"><datalist id="dl-ad-fundo"></datalist>
+    <label for="ad-jef">Jefatura</label><input id="ad-jef" list="dl-ad-jef" autocomplete="off"><datalist id="dl-ad-jef"></datalist>
+    <label for="ad-resp">Responsable</label><input id="ad-resp" autocomplete="off">
+    <label for="ad-desc">Descripción del acuerdo</label><textarea id="ad-desc"></textarea>
+    <label for="ad-motivo">¿Por qué salió este acuerdo?</label><textarea id="ad-motivo"></textarea>
+    <label for="ad-fcum">Fecha de cumplimiento</label><input id="ad-fcum" type="date">
+  </div>
+  <div class="card" id="ad-seg" hidden>
+    <label style="margin-bottom:0">Seguimiento</label>
+    <label for="ad-estado">¿Cumplió?</label>
+    <select id="ad-estado"><option value="PENDIENTE">Pendiente</option><option value="CUMPLIDO">Cumplido</option><option value="NO CUMPLIDO">No cumplido</option></select>
+    <div id="ad-wfr"><label for="ad-freal">Fecha en que se cumplió</label><input id="ad-freal" type="date"></div>
+    <p class="ayuda">Plazo: <span id="ad-plazo" class="acu-b"></span> (se calcula solo con las fechas)</p>
+    <label for="ad-concl">Conclusión</label><textarea id="ad-concl"></textarea>
+  </div>
+  <div class="card" id="ad-ger" hidden>
+    <label style="margin-bottom:0" for="ad-obs">Observación de gerencia agrícola</label>
+    <textarea id="ad-obs"></textarea>
+  </div>
+  <div class="card" id="ad-sus" hidden>
+    <label style="margin-bottom:0">Sustento del cumplimiento</label>
+    <div id="ad-archs"></div>
+    <input id="ad-file" type="file" multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt" hidden>
+    <button class="btn sec" id="ad-adj">📎 Adjuntar imagen o documento</button>
+    <p class="ayuda" id="ad-adj-msg">Imágenes, PDF, Word, Excel o PowerPoint (máx. 6 MB cada uno). Se necesita internet.</p>
+  </div>
+  <div class="card">
+    <button class="btn" id="ad-guardar">Guardar</button>
+    <button class="btn sec" id="ad-volver">Volver a la lista</button>
+    <button class="btn peligro" id="ad-anular" hidden>Anular acuerdo</button>
+    <p class="ayuda" id="ad-msg"></p>
+  </div>
+</section>
 </main>
 
 <div class="barra-guardar">
@@ -727,7 +801,7 @@ textarea{min-height:110px}
    Pega aquí la URL que te da Apps Script (termina en /exec).
    Sin esta URL nadie puede ingresar a la app. */
 const SYNC = {
-  url: "https://script.google.com/macros/s/AKfycbwww3I9xUCzQB6H5EODxcDwl-9NZbZzlCoVULoBgzoXq6dSm1jNym100zLT19RXE3EZ/exec"
+  url: ""
 };
 
 const ROLES = { admin:"Administrador", evaluador:"Evaluador" };
@@ -783,7 +857,11 @@ const MODS=[{id:"fitosanidad",n:"Fitosanidad",i:"🐛"},{id:"riego",n:"Riego",i:
 const esEval = id => MODS.some(m=>m.id===id);
 const SOP = {id:"soporte",n:"Soporte",i:"⛽"};                 // reserva de combustible; su carilla es fija ("combustible")
 const modNombre = id => id==="soporte" ? SOP.n : (MODS.find(m=>m.id===id)||MODS[0]).n;
-const tieneSoporte = () => CFG.plantillas.some(p=>p.id==="combustible"&&p.activa);
+const tieneComb = () => CFG.plantillas.some(p=>p.id==="combustible"&&p.activa);
+const permAcu = () => { const adm=!!(SES&&SES.rol==="admin"), has=id=>CFG.plantillas.some(p=>p.id===id&&p.activa);
+  return {reg:adm||has("acuerdos")||has("acuerdos_seg"), seg:adm||has("acuerdos_seg"), ger:adm||has("acuerdos_ger")}; };
+const tieneAcuerdos = () => { const p=permAcu(); return p.reg||p.ger; };
+const tieneSoporte = () => tieneComb()||tieneAcuerdos();
 const esModReg = id => esEval(id) || id==="soporte";            // módulos que guardan registros en el celular
 function modulosDisponibles(){
   const d=MODS.filter(m=>CFG.plantillas.some(p=>p.activa&&!p.fija&&modPl(p)===m.id)).map(m=>m.id);
@@ -1007,7 +1085,13 @@ function pestanasMod(){
   if(MODACT==="agricola") return [["s-maestra","🗺️","Programa"],["s-fundos","🏞️","Fundos"],["s-variedades","🍇","Variedades"],["s-umbrales","🎯","Umbrales"]];
   if(MODACT==="admin") return [["s-plantilla","🧩","Plantillas"],["s-usuarios","👥","Usuarios"]];
   if(MODACT==="supervision") return [["s-supervision","📊","Supervisión"]];
-  if(MODACT==="soporte") return SES&&SES.rol==="admin" ? [["s-reserva","⛽","Reserva"],["s-registros","📋","Registros"],["s-placas","🚚","Placas"],["s-areas","🧭","Áreas"]] : [["s-reserva","⛽","Reserva"],["s-registros","📋","Registros"]];
+  if(MODACT==="soporte"){
+    const adm=SES&&SES.rol==="admin", t=[];
+    if(adm||tieneComb()) t.push(["s-reserva","⛽","Reserva"],["s-registros","📋","Registros"]);
+    if(adm) t.push(["s-placas","🚚","Placas"],["s-areas","🧭","Áreas"]);
+    if(tieneAcuerdos()) t.push(["s-acuerdos","🤝","Acuerdos"]);
+    return t;
+  }
   if(esEval(MODACT)) return [["s-evaluar","📝","Evaluar"],["s-registros","📋","Registros"]];
   return [];
 }
@@ -1036,6 +1120,7 @@ function irA(id){
   if(id==="s-maestra") renderMaestra();
   if(id==="s-fundos") renderFundos();
   if(id==="s-reserva"){ renderReserva(); mostrarBorradorRv(); }
+  if(id==="s-acuerdos") acuAbrirLista();
   if(id==="s-placas") renderPlacas();
   if(id==="s-variedades") renderVariedades();
   if(id==="s-areas") renderAreas();
@@ -1064,7 +1149,7 @@ async function renderInicio(){
   });
   if(adm || tieneSoporte()){
     const pe=pend.soporte||0;
-    t.push(`<button class="tile" data-mod="soporte"><span class="ic">${SOP.i}</span><b>${SOP.n}</b><small>${adm?`${(CFG.placas||[]).length} placas`:"Reserva de combustible"}${pe?` <span class="pend">${pe} sin enviar</span>`:""}</small></button>`);
+    t.push(`<button class="tile" data-mod="soporte"><span class="ic">${SOP.i}</span><b>${SOP.n}</b><small>${adm?`${(CFG.placas||[]).length} placas · acuerdos`:[tieneComb()?"Reserva de combustible":"",tieneAcuerdos()?"Acuerdos":""].filter(Boolean).join(" · ")}${pe?` <span class="pend">${pe} sin enviar</span>`:""}</small></button>`);
   }
   if(adm){
     t.push(`<button class="tile adm" data-mod="agricola"><span class="ic">🗺️</span><b>Agrícola</b><small>${abiertas().length} válvulas activas · ${(CFG.umbrales||[]).length} umbrales · ${(CFG.fundos||[]).length} fundos · ${(CFG.variedades||[]).length} variedades</small></button>`);
@@ -1158,7 +1243,7 @@ function avisoCampana(){
   $("guardar").disabled=!v.ok;
 }
 
-function cfgDe(p){ return Object.assign({nivel:"valvula",turno:"si",fecha_editable:false,semana_cultivo:false,fotos_max:3,sector:"no",capas:[],limites:{},minimos:{}},(p&&p.cfg)||{}); }
+function cfgDe(p){ return Object.assign({nivel:"valvula",turno:"si",fecha_editable:false,semana_cultivo:false,fotos_max:3,sector:"no",plegables:false,capas:[],limites:{},minimos:{}},(p&&p.cfg)||{}); }
 const sectorSel = () => $("sel-sector").value;
 // Niveles del encabezado que pide la cartilla actual (hay evaluaciones que llegan solo hasta lote o hasta turno)
 function nivActivos(){
@@ -1330,7 +1415,7 @@ function valoresActuales(p){
 function recalcular(){
   const p=plantillaActual(); if(!p) return;
   const cs=p.campos.filter(c=>c.tipo==="calculado"&&c.activo!==false&&c.formula);
-  if(cs.length){ const v=valoresActuales(p); cs.forEach(c=>{ const el=$("f_"+c.clave); if(el) el.value=calcFormula(c.formula,v); }); }
+  if(cs.length){ const v=valoresActuales(p); cs.forEach(c=>{ const r=calcFormula(c.formula,v); v[c.clave]=r; const el=$("f_"+c.clave); if(el) el.value=r; }); }
   renderCtx();
 }
 function contadorDe(p,capa){ return p.campos.find(x=>x.contador&&x.capa===capa&&x.activo!==false)||null; }
@@ -1454,6 +1539,21 @@ function proximoPrev(p,c,valores,avance){
 }
 function ctxTxt(p,c,valores){ return c.capas.map(cp=>{ const f=contadorDe(p,cp); return f?`${cp} ${valores[f.clave]}`:cp; }).join(" · "); }
 
+function abrirGrupo(card,abrir){
+  const b=card.querySelector(".gp-bar"), body=card.querySelector(".gp-body"); if(!b||!body) return;
+  body.hidden=!abrir; b.setAttribute("aria-expanded",String(abrir)); b.querySelector(".fl").textContent=abrir?"▾":"▸";
+}
+function actualizarInsignias(){
+  document.querySelectorAll("#form-dinamico .gp").forEach(card=>{
+    let n=0; card.querySelectorAll(".gp-body input:not(.calc):not([readonly])").forEach(i=>{ if(Number(i.value)>0) n++; });
+    card.querySelector(".gb").textContent=n?`● ${n}`:"";
+  });
+}
+$("form-dinamico").addEventListener("click",e=>{
+  const t=e.target.closest(".gp-bar"); if(t){ const c=t.closest(".gp"); abrirGrupo(c,c.querySelector(".gp-body").hidden); return; }
+  const a=e.target.closest("button[data-gp]"); if(a) document.querySelectorAll("#form-dinamico .gp").forEach(c=>abrirGrupo(c,a.dataset.gp==="1"));
+});
+$("form-dinamico").addEventListener("input",()=>actualizarInsignias());
 function camposNavegables(){
   return [...$("form-dinamico").querySelectorAll("input,select")].filter(e=>!e.readOnly&&!e.disabled&&e.type!=="hidden"&&!e.classList.contains("calc")&&!e.closest("[hidden]"));
 }
@@ -1468,7 +1568,12 @@ function irSiguienteCampo(el){
     sig.focus();
     if(sig.tagName==="INPUT"){ try{ sig.select(); }catch(e){} }
     try{ sig.scrollIntoView({block:"center"}); }catch(e){}
-  } else { el.blur(); window.scrollTo({top:document.body.scrollHeight,behavior:"smooth"}); }
+  } else {
+    const card=el.closest(".gp"); let n=card&&card.nextElementSibling;
+    while(n&&!(n.classList.contains("gp")&&n.querySelector(".gp-body input:not([readonly])"))) n=n.nextElementSibling;
+    if(n){ abrirGrupo(n,true); const f=n.querySelector(".gp-body input:not([readonly])"); if(f){ f.focus(); try{ f.select(); }catch(x){} try{ f.scrollIntoView({block:"center"}); }catch(x){} return; } }
+    el.blur(); window.scrollTo({top:document.body.scrollHeight,behavior:"smooth"});
+  }
 }
 $("form-dinamico").addEventListener("keydown",e=>{
   if(e.key!=="Enter"||e.target.tagName!=="INPUT") return;
@@ -1495,6 +1600,17 @@ function renderForm(prev,sinPosicionar){
     let x=grupos.find(y=>y.n===g); if(!x){ x={n:g,c:[]}; grupos.push(x); }
     x.c.push(c);
   });
+  if(cf.plegables){                          // cada variable es un bloque plegable (muchas variables, casi todas en 0)
+    const gp=[];
+    grupos.forEach(g=>{
+      const sub=[]; g.c.forEach(c=>{ const k=c.grupo||g.n; let x=sub.find(y=>y.n===k); if(!x){ x={n:k,c:[]}; sub.push(x); } x.c.push(c); });
+      if(sub.length===1||g.c.every(c=>c.contador)) gp.push({n:g.n,c:g.c,fijo:true}); else sub.forEach(x=>gp.push({n:x.n,c:x.c,fijo:x.c.every(c=>c.contador)}));
+    });
+    cont.innerHTML=`<div class="gp-todo"><button type="button" class="btn sec" data-gp="1">Expandir todo</button><button type="button" class="btn sec" data-gp="0">Contraer todo</button></div>`+
+      gp.map(g=>g.fijo
+        ?`<div class="card"><p class="grupo-t">${esc(g.n)}</p>${g.c.map(c=>htmlCampo(c,valorInicial(c,prev))).join("")}</div>`
+        :`<div class="card gp"><button type="button" class="gp-bar" aria-expanded="false"><span class="fl">▸</span><span class="gt">${esc(g.n)}</span><span class="gb"></span></button><div class="gp-body" hidden>${g.c.map(c=>htmlCampo(c,valorInicial(c,prev))).join("")}</div></div>`).join("");
+  } else
   cont.innerHTML=grupos.map(g=>`<div class="card"><p class="grupo-t">${esc(g.n)}</p>${g.c.map(c=>htmlCampo(c,valorInicial(c,prev))).join("")}</div>`).join("");
   if(cf.capas.length) p.campos.forEach(f=>{      // los contadores los lleva la app (así nadie se salta una planta, rama o brote)
     if(!f.contador||f.activo===false) return;
@@ -1504,6 +1620,7 @@ function renderForm(prev,sinPosicionar){
   });
   marcarTeclado();
   recalcular();
+  actualizarInsignias();
   renderFotosCard();
   if(cf.capas.length&&!CORR){ if(!prev&&!sinPosicionar) posicionar(); else cargarHist().then(()=>{ renderAvanzar(); renderCtx(); }); }
 }
@@ -1636,6 +1753,169 @@ async function sincronizarFotos(){
   }
 }
 async function fotosPendientes(){ return (await fAll()||[]).filter(f=>!f.enviada).length; }
+
+/* ---------- Soporte · Acuerdos ---------- */
+// Registrar funciona sin internet (cola local); el seguimiento, la observación de gerencia y los archivos necesitan conexión.
+const normTxt=x=>String(x==null?"":x).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+const ACU={lista:[],permisos:null,hoy:"",sel:null,nuevo:false,cargado:false};
+const acuKey=k=>`evalcampo_acu_${k}_${SES?SES.usuario:""}`;
+function acuLsGet(k,def){ try{ const v=localStorage.getItem(acuKey(k)); return v?JSON.parse(v):def; }catch(e){ return def; } }
+function acuLsSet(k,v){ try{ localStorage.setItem(acuKey(k),JSON.stringify(v)); }catch(e){} }
+const acuCola=()=>acuLsGet("cola",[]);
+function acuId(){ return ("AC-"+(SES?SES.usuario:"x")+"-"+Date.now().toString(36)+Math.random().toString(36).slice(2,5)).replace(/[^\w\-]/g,"_"); }
+function acuPlazoDe(o){
+  const h=hoyISO();
+  if(o.estado==="CUMPLIDO") return o.fecha_real&&o.fecha_real<=o.fecha_cumplimiento?"DENTRO DE PLAZO":"FUERA DE PLAZO";
+  if(o.estado==="NO CUMPLIDO") return "FUERA DE PLAZO";
+  return h>o.fecha_cumplimiento?"VENCIDO":"EN PLAZO";
+}
+function acuClase(pl){ return pl==="DENTRO DE PLAZO"||pl==="EN PLAZO"?"ok":pl==="VENCIDO"||pl==="FUERA DE PLAZO"?"mal":""; }
+function acuCategoria(o){
+  if(o.estado==="CUMPLIDO") return acuPlazoDe(o)==="DENTRO DE PLAZO"?"dentro":"fuera";
+  if(o.estado==="NO CUMPLIDO") return "nocum";
+  return acuPlazoDe(o)==="VENCIDO"?"venc":"pend";
+}
+function acuTodos(){
+  const cola=acuCola().map(o=>Object.assign({estado:"PENDIENTE",fecha_real:"",conclusion:"",obs_gerencia:"",n_archivos:0,archivos:[],_cola:true,registrado_por:SES.usuario},o));
+  const ids=new Set(cola.map(o=>o.id));
+  return cola.concat(ACU.lista.filter(o=>!ids.has(o.id)));
+}
+async function acuAbrirLista(){
+  const pm=permAcu(); if(!pm.reg&&!pm.ger){ return; }
+  $("ac-nuevo").hidden=!pm.reg;
+  if(!ACU.cargado){ ACU.lista=acuLsGet("lista",[]); ACU.cargado=true; }
+  acuPintarLista();
+  if(navigator.onLine){
+    try{ await acuSync(); const j=await srv("acuerdo_listar",{},30000); ACU.lista=j.acuerdos; ACU.permisos=j.permisos; acuLsSet("lista",ACU.lista); $("ac-info").textContent=""; }
+    catch(e){ if(e.message!=="sesion") $("ac-info").textContent="No se pudo actualizar la lista: "+e.message; }
+  } else $("ac-info").textContent="Sin internet: se muestra la última lista descargada.";
+  acuPintarLista();
+}
+function acuPintarLista(){
+  const todos=acuTodos(), q=normTxt($("ac-fbusca").value), fe=$("ac-fest").value, ff=$("ac-ffundo").value;
+  const fundos=[...new Set(todos.map(o=>o.fundo).filter(Boolean))].sort(coll);
+  $("ac-ffundo").innerHTML=`<option value="">Todos</option>`+fundos.map(f=>`<option${f===ff?" selected":""}>${esc(f)}</option>`).join("");
+  const cnt={pend:0,venc:0,dentro:0,fuera:0,nocum:0}; todos.forEach(o=>cnt[acuCategoria(o)]++);
+  const cerr=cnt.dentro+cnt.fuera+cnt.nocum+cnt.venc, pct=cerr?Math.round(cnt.dentro*100/cerr):0;
+  $("ac-res").innerHTML=`<div><b>${todos.length}</b><span>Total</span></div><div><b>${cnt.pend}</b><span>En plazo</span></div><div><b style="color:var(--rojo)">${cnt.venc}</b><span>Vencidos</span></div><div><b>${pct}%</b><span>Cumplidos a tiempo</span></div>`;
+  const l=todos.filter(o=>(!fe||acuCategoria(o)===fe)&&(!ff||o.fundo===ff)&&(!q||normTxt([o.responsable,o.acuerdo,o.fundo,o.jefatura].join(" ")).includes(q)))
+    .sort((a,b)=>(a.estado==="PENDIENTE"?0:1)-(b.estado==="PENDIENTE"?0:1)||(a.fecha_cumplimiento<b.fecha_cumplimiento?-1:1));
+  $("ac-lista").innerHTML=l.length?l.map(o=>{
+    const pl=acuPlazoDe(o), ic=o.estado==="CUMPLIDO"?"✅":o.estado==="NO CUMPLIDO"?"❌":"⏳";
+    return `<button class="acu-item" data-id="${esc(o.id)}"><b>${ic} ${esc(o.acuerdo.length>90?o.acuerdo.slice(0,90)+"…":o.acuerdo)}</b>
+      <small>${esc(o.fundo)} · ${esc(o.responsable)}${o.jefatura?" · "+esc(o.jefatura):""}</small>
+      <small><span class="acu-b ${acuClase(pl)}">${pl}</span>Fecha límite ${esc(o.fecha_cumplimiento)}${o.n_archivos?` · 📎 ${o.n_archivos}`:""}${o._cola?` · <span class="acu-b av">sin enviar</span>`:""}</small></button>`;
+  }).join(""):`<div class="card"><p class="ayuda">No hay acuerdos con este filtro.</p></div>`;
+  const nc=acuCola().length;
+  $("ac-cola").hidden=!nc; $("ac-cola").textContent=nc?`${nc} acuerdo${nc===1?"":"s"} guardado${nc===1?"":"s"} en este celular, pendiente${nc===1?"":"s"} de enviar (se envían solos con internet).`:"";
+}
+["ac-fest","ac-ffundo"].forEach(i=>$(i).onchange=acuPintarLista);
+$("ac-fbusca").addEventListener("input",acuPintarLista);
+$("ac-lista").addEventListener("click",e=>{ const b=e.target.closest("button[data-id]"); if(b) acuAbrir(b.dataset.id); });
+$("ac-nuevo").onclick=()=>acuAbrir("");
+async function acuSync(){
+  if(acuSync._en||!navigator.onLine||!SYNC.url) return;
+  const cola=acuCola(); if(!cola.length) return;
+  acuSync._en=true;
+  try{
+    for(const o of cola){
+      try{ await srv("acuerdo_guardar",{acuerdo:o},30000); }
+      catch(e){ if(e.message==="sesion") return; if(/No tienes permiso|no válid|Falta|anterior/.test(e.message)){ /* rechazado definitivo: se descarta para no bloquear la cola */ toast("Un acuerdo fue rechazado: "+e.message); } else return; }
+      acuLsSet("cola",acuCola().filter(x=>x.id!==o.id));
+    }
+    if(!acuCola().length){ try{ const j=await srv("acuerdo_listar",{},30000); ACU.lista=j.acuerdos; acuLsSet("lista",ACU.lista); }catch(e){} }
+  } finally { acuSync._en=false; }
+  if($("s-acuerdos").classList.contains("activa")) acuPintarLista();
+}
+function acuAbrir(id){
+  const pm=permAcu(), o=id?acuTodos().find(x=>x.id===id):null;
+  ACU.nuevo=!o; ACU.sel=o;
+  document.querySelectorAll("main section").forEach(s=>s.classList.toggle("activa",s.id==="s-acuerdo"));
+  const mios=o&&o.registrado_por===SES.usuario, edBase=!o||pm.seg||(mios&&o.estado==="PENDIENTE"), enCola=!!(o&&o._cola);
+  $("ad-titulo").textContent=o?"Acuerdo":"Nuevo acuerdo";
+  $("ad-quien").textContent=o?`Registrado por ${o.registrado_por}`:"";
+  $("ad-fecha").value=o?o.fecha:hoyISO(); $("ad-origen").value=o?o.origen||"Recorrido de campo":"Recorrido de campo";
+  $("ad-fundo").value=o?o.fundo:""; $("ad-jef").value=o?o.jefatura||"":""; $("ad-resp").value=o?o.responsable:"";
+  $("ad-desc").value=o?o.acuerdo:""; $("ad-motivo").value=o?o.motivo||"":""; $("ad-fcum").value=o?o.fecha_cumplimiento:"";
+  ["ad-fecha","ad-origen","ad-fundo","ad-jef","ad-resp","ad-desc","ad-motivo","ad-fcum"].forEach(i=>$(i).disabled=!edBase);
+  const fu=[...new Set((CFG.maestra||[]).map(x=>x.fundo).concat((CFG.fundos||[]).map(x=>x.fundo),acuTodos().map(x=>x.fundo)).filter(Boolean))].sort(coll);
+  $("dl-ad-fundo").innerHTML=fu.map(f=>`<option value="${esc(f)}">`).join("");
+  $("dl-ad-jef").innerHTML=[...new Set(acuTodos().map(x=>x.jefatura).filter(Boolean))].sort(coll).map(f=>`<option value="${esc(f)}">`).join("");
+  const existe=!!o&&!enCola;
+  $("ad-seg").hidden=!(existe&&pm.seg); $("ad-ger").hidden=!(existe&&pm.ger); $("ad-sus").hidden=!(existe&&(pm.seg||mios));
+  if(existe){ $("ad-estado").value=o.estado; $("ad-freal").value=o.fecha_real||""; $("ad-concl").value=o.conclusion||""; $("ad-obs").value=o.obs_gerencia||""; acuPintarEstado(); acuPintarArchs(); }
+  $("ad-anular").hidden=!(existe&&(SES.rol==="admin"||(mios&&o.estado==="PENDIENTE")));
+  $("ad-guardar").hidden=enCola||!(edBase||pm.seg||pm.ger);
+  $("ad-msg").textContent=enCola?"Este acuerdo aún no se envió. Cuando haya internet se enviará solo.":"";
+  window.scrollTo(0,0);
+}
+function acuPintarEstado(){
+  const est=$("ad-estado").value; $("ad-wfr").hidden=est!=="CUMPLIDO";
+  if(est==="CUMPLIDO"&&!$("ad-freal").value) $("ad-freal").value=hoyISO();
+  const o={estado:est,fecha_real:est==="CUMPLIDO"?$("ad-freal").value:"",fecha_cumplimiento:$("ad-fcum").value}, pl=acuPlazoDe(o);
+  $("ad-plazo").textContent=pl; $("ad-plazo").className="acu-b "+acuClase(pl);
+}
+["ad-estado","ad-freal","ad-fcum"].forEach(i=>$(i).addEventListener("change",acuPintarEstado));
+function acuPintarArchs(){
+  const o=ACU.sel, pm=permAcu();
+  $("ad-archs").innerHTML=(o.archivos||[]).length?o.archivos.map(a=>`<div class="acu-arch"><a href="${esc(a.enlace)}" target="_blank" rel="noopener">${/^image/.test(a.tipo)?"🖼️":"📄"} ${esc(a.nombre.replace(/^[\w\-]{4,40}?_/,""))}</a>${pm.seg?`<button data-q="${esc(a.archivo_id)}">Quitar</button>`:""}</div>`).join(""):`<p class="ayuda">Aún no hay archivos.</p>`;
+}
+$("ad-archs").addEventListener("click",async e=>{
+  const b=e.target.closest("button[data-q]"); if(!b||!confirm("¿Quitar este archivo?")) return;
+  try{ await apiAdmin("acuerdo_archivo_quitar",{archivo_id:b.dataset.q}); ACU.sel.archivos=ACU.sel.archivos.filter(a=>a.archivo_id!==b.dataset.q); ACU.sel.n_archivos=ACU.sel.archivos.length; acuPintarArchs(); }
+  catch(x){ toast(x.message); }
+});
+$("ad-adj").onclick=()=>{ if(!navigator.onLine){ toast("Necesitas internet para adjuntar archivos"); return; } $("ad-file").click(); };
+function leerComoDataURL(f){ return new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=()=>rej(new Error("lectura")); r.readAsDataURL(f); }); }
+$("ad-file").addEventListener("change",async e=>{
+  const fs=[...e.target.files]; e.target.value=""; if(!fs.length||!ACU.sel) return;
+  const msg=$("ad-adj-msg"); let ok=0;
+  for(const f of fs){
+    msg.textContent=`Subiendo ${f.name}…`;
+    try{
+      let data, tipo=f.type;
+      if(/^image\//.test(f.type)){ data=await reducirImagen(f,1600,0.75); tipo="image/jpeg"; }
+      else{ if(f.size>4500000) throw new Error("pesa más de 4,5 MB"); data=await leerComoDataURL(f); if(!/^data:[^;]+;base64,/.test(data)||!tipo) data=data.replace(/^data:[^;]*;/,"data:"+(tipo||"application/octet-stream")+";"); }
+      const aid="a"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+      const j=await srv("acuerdo_archivo",{acuerdo_id:ACU.sel.id,archivo_id:aid,nombre:f.name,tipo,data},120000);
+      ACU.sel.archivos=(ACU.sel.archivos||[]).concat([{archivo_id:aid,nombre:j.nombre||f.name,tipo,enlace:j.enlace||"#"}]); ACU.sel.n_archivos=ACU.sel.archivos.length; ok++;
+    }catch(x){ toast(`${f.name}: ${x.message}`); }
+  }
+  msg.textContent=ok?`${ok} archivo${ok===1?"":"s"} subido${ok===1?"":"s"}.`:"No se subió ningún archivo.";
+  acuPintarArchs();
+});
+$("ad-volver").onclick=()=>{ document.querySelectorAll("main section").forEach(s=>s.classList.toggle("activa",s.id==="s-acuerdos")); acuAbrirLista(); window.scrollTo(0,0); };
+$("ad-guardar").onclick=async()=>{
+  const pm=permAcu(), o=ACU.sel, msg=$("ad-msg"); msg.textContent="";
+  const base={id:o?o.id:acuId(),fecha:$("ad-fecha").value,origen:$("ad-origen").value,fundo:$("ad-fundo").value.trim(),jefatura:$("ad-jef").value.trim(),
+    responsable:$("ad-resp").value.trim(),acuerdo:$("ad-desc").value.trim(),motivo:$("ad-motivo").value.trim(),fecha_cumplimiento:$("ad-fcum").value};
+  const mios=o&&o.registrado_por===SES.usuario, edBase=!o||pm.seg||(mios&&o.estado==="PENDIENTE");
+  if(edBase){
+    if(!base.fundo||!base.responsable||!base.acuerdo){ msg.textContent="Completa fundo, responsable y la descripción del acuerdo."; return; }
+    if(!base.fecha||!base.fecha_cumplimiento){ msg.textContent="Indica la fecha del acuerdo y la fecha de cumplimiento."; return; }
+    if(base.fecha_cumplimiento<base.fecha){ msg.textContent="La fecha de cumplimiento no puede ser anterior a la fecha del acuerdo."; return; }
+  }
+  if(!o){   // alta: se guarda primero en el celular, así no se pierde sin señal
+    acuLsSet("cola",acuCola().concat([base]));
+    toast("Acuerdo guardado"+(navigator.onLine?"":" en el celular. Se enviará con internet"));
+    $("ad-volver").onclick(); acuSync().then(()=>{ if(navigator.onLine) acuAbrirLista(); }); return;
+  }
+  if(!navigator.onLine){ msg.textContent="Necesitas internet para guardar cambios de un acuerdo."; return; }
+  const a={id:o.id}; if(edBase) Object.assign(a,base);
+  if(pm.seg){ a.estado=$("ad-estado").value; a.fecha_real=a.estado==="CUMPLIDO"?$("ad-freal").value:""; a.conclusion=$("ad-concl").value.trim();
+    if(a.estado==="CUMPLIDO"&&a.fecha_real>hoyISO()){ msg.textContent="La fecha real no puede ser futura."; return; } }
+  if(pm.ger) a.obs_gerencia=$("ad-obs").value.trim();
+  $("ad-guardar").disabled=true;
+  try{ await apiAdmin("acuerdo_guardar",{acuerdo:a}); toast("Cambios guardados"); $("ad-volver").onclick(); }
+  catch(x){ msg.textContent=x.message; }
+  finally{ $("ad-guardar").disabled=false; }
+};
+$("ad-anular").onclick=async()=>{
+  const o=ACU.sel; if(!o) return;
+  const m=prompt("Motivo para anular el acuerdo:"); if(m===null) return;
+  try{ await apiAdmin("acuerdo_anular",{id:o.id,motivo:m}); toast("Acuerdo anulado"); $("ad-volver").onclick(); }
+  catch(x){ $("ad-msg").textContent=x.message; }
+};
 
 /* ---------- Código de muestra ---------- */
 // Formato: USUARIO-AAMMDD-NNN (el N° sigue contando por usuario y día, también sin señal).
@@ -1972,7 +2252,7 @@ function pedirSync(retrasoMs){
 function pedirConfig(){ setTimeout(()=>cargarConfig(false,true), Math.random()*jitterMs()); }
 async function sincronizar(manual){
   const r0=await sincronizarDatos(manual);
-  if(r0!==false&&r0!==null&&SYNC.url&&navigator.onLine){ try{ await sincronizarFotos(); }catch(e){} }
+  if(r0!==false&&r0!==null&&SYNC.url&&navigator.onLine){ try{ await sincronizarFotos(); }catch(e){} try{ await acuSync(); }catch(e){} }
   return r0;
 }
 async function sincronizarDatos(manual){
@@ -2444,13 +2724,13 @@ function renderEditor(){
   [...$("ed-turno").options].forEach(o=>{ o.hidden=(cfg.nivel==="turno"&&o.value==="no"); });
   $("ed-fotos").value=String(cfg.fotos_max===undefined?3:cfg.fotos_max);
   $("ed-fecha").checked=!!cfg.fecha_editable; $("ed-semana").checked=!!cfg.semana_cultivo;
-  $("ed-sector").value=cfg.sector==="si"?"si":"no";
+  $("ed-sector").value=cfg.sector==="si"?"si":"no"; $("ed-plegables").value=cfg.plegables?"1":"0";
   if(document.activeElement!==$("ed-capas")) $("ed-capas").value=capasATxt(cfg);
   const grupos=[...new Set(ED.campos.map(c=>c.grupo).filter(Boolean))];
   $("dl-grupos").innerHTML=grupos.map(g=>`<option value="${esc(g)}">`).join("");
   $("ed-campos").innerHTML=ED.campos.map((c,i)=>{
     const numerico=["conteo","entero","decimal"].includes(c.tipo), calc=c.tipo==="calculado";
-    const refs=ED.campos.filter(x=>x!==c&&["conteo","entero","decimal"].includes(x.tipo));
+    const refs=ED.campos.filter(x=>x!==c&&(["conteo","entero","decimal"].includes(x.tipo)||(x.tipo==="calculado"&&ED.campos.indexOf(x)<ED.campos.indexOf(c))));
     return `<div class="campo-ed ${c.activo?"":"oculto"}">
       <div class="grid2">
         <div><label>Nombre del campo</label><input data-i="${i}" data-f="nombre" value="${esc(c.nombre)}" placeholder="Ej. Mosca blanca"></div>
@@ -2545,6 +2825,7 @@ $("ed-fecha").addEventListener("change",()=>{ if(ED) ED.cfg.fecha_editable=$("ed
 $("ed-fotos").addEventListener("change",()=>{ if(ED) ED.cfg.fotos_max=parseInt($("ed-fotos").value,10)||0; });
 $("ed-semana").addEventListener("change",()=>{ if(ED) ED.cfg.semana_cultivo=$("ed-semana").checked; });
 $("ed-sector").addEventListener("change",()=>{ if(ED) ED.cfg.sector=$("ed-sector").value; });
+$("ed-plegables").addEventListener("change",()=>{ if(ED) ED.cfg.plegables=$("ed-plegables").value==="1"; });
 $("ed-capas").addEventListener("input",()=>{ if(ED){ const l=leerCapasTxt(); ED.cfg.capas=l.capas; ED.cfg.limites=l.lim; ED.cfg.minimos=l.min; } });
 $("ed-capas").addEventListener("change",()=>{
   if(!ED) return;
@@ -3066,7 +3347,7 @@ document.addEventListener("visibilitychange",()=>{ if(!document.hidden){ pedirSy
    VERSIÓN 10: cabecera con estado, cambio de clave, borradores, duplicar,
    corregir / anular registros, supervisión y aviso de nueva versión
    ===================================================================== */
-const APP_VERSION="14.0";
+const APP_VERSION="15.0";
 function txtGuardar(){
   const p=plantillaActual(), c=cfgDe(p);
   if(!c.capas.length) return "Guardar y pasar a la siguiente planta";

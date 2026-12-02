@@ -1,3 +1,26 @@
+# Versión 15 — qué cambió y cómo actualizar
+
+**Actualizar:** reemplaza `index.html` y `sw.js` en GitHub (vuelve a pegar tu URL en `const SYNC`), reemplaza `Code.gs` en Apps Script y publica una **nueva versión** de la implementación. **Importante:** la primera vez que alguien suba un archivo de sustento, Google pedirá autorizar el acceso a Drive: abre el editor de Apps Script, ejecuta cualquier función (p. ej. `cerrarCampanasDiario`) y acepta los permisos antes de publicar.
+
+## 1. Fitosanidad: una sola cartilla «Evaluación fitosanitaria - Plagas»
+- Trips ya no es una cartilla aparte: está dentro de «Evaluación fitosanitaria - Plagas» junto con las demás plagas, todas «tal cual Trips» (Sector > Parada, mín. 3 > Planta, 2 por parada).
+- Variables: Trips, Heliothis, Spodoptera, Argyrotaenia, Medidor, Pulgones, Mosca blanca, Cigarrita, Membrácidos, Ácaro blanco, Arañita roja, otros ácaros, benéficos (abejas, Chrysoperla, coccinélidos, Cryptolaemus, arañas, otros), Botrytis, fumagina, otras enfermedades y malezas/cobertura (%). Calculados: totales por plaga, «planta infestada» (1/0) por plaga y complejo de lepidópteros.
+- Cada variable es un bloque plegable (cerrado al inicio, con contador de valores ≠ 0; «Expandir todo / Contraer todo»). Se activa con la opción **Bloques plegables** del editor de cartillas.
+- Un campo calculado ahora puede usar otro calculado que esté antes en la lista.
+- La cartilla antigua con ese nombre se **reemplaza**: sus campos viejos quedan ocultos (los datos ya guardados se conservan). «Eval. Trips» (v14) se desactiva si existía.
+
+## 2. Soporte · Acuerdos (nuevo)
+Reemplaza el Excel de OneDrive. Pestaña **Acuerdos** dentro de Soporte.
+- **Registrar** (funciona sin internet; se envía solo al volver la señal): fecha, origen (recorrido/comité/otro), fundo, jefatura, responsable, descripción, ¿por qué salió?, fecha de cumplimiento.
+- **Seguimiento** (requiere internet): ¿cumplió? (pendiente/cumplido/no cumplido), fecha real, conclusión. **Dentro / fuera de plazo se calcula solo** comparando la fecha real con la de cumplimiento (el mismo día cuenta dentro de plazo); un pendiente con fecha pasada sale **VENCIDO**.
+- **Observación de gerencia agrícola**: campo aparte que solo escribe quien tenga ese permiso.
+- **Sustento**: imágenes (se reducen solas), PDF, Word, Excel, PowerPoint o texto (máx. 6 MB; los archivos de más de 4,5 MB que no sean imagen se rechazan en el celular). Se guardan en Drive (carpeta «Sustento de acuerdos – …», una subcarpeta por acuerdo) y el enlace queda en la hoja.
+- Lista con resumen (total, en plazo, vencidos, % cumplidos a tiempo), filtros por estado/fundo y búsqueda.
+- **Permisos** (en Administración > Usuarios, lista «Plantillas»): *Acuerdos · Registrar* (ve solo los que registró; edita/anula los suyos mientras estén pendientes), *Acuerdos · Seguimiento* (ve todos, marca estado, conclusión, sustento), *Acuerdos · Gerencia agrícola* (ve todos, escribe su observación). El administrador puede todo.
+- Hojas nuevas en el Google Sheet: `Acuerdos` (una fila por acuerdo, con estado, plazo, conclusión, observación y n.º de archivos), `Acuerdos_Archivos` (enlaces del sustento) y `Acuerdos_Historial` (quién cambió qué y cuándo).
+
+---
+
 # Versión 14 — qué cambió y cómo actualizar
 
 **Actualizar:** reemplaza `index.html` y `sw.js` en GitHub (vuelve a pegar tu URL en `const SYNC`), reemplaza `Code.gs` en Apps Script y publica una **nueva versión** de la implementación. La cartilla **Eval. Trips** se crea sola en Fitosanidad la primera vez que alguien abre la app.
