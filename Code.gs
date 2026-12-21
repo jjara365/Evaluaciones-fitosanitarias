@@ -43,6 +43,8 @@ const PLA_ACUERDOS = [
   { id: ACU_SEG, nombre: "Acuerdos · Seguimiento (estado, conclusión y sustento)", version: 1, activa: true, campos: [], mod_eval: "soporte", fija: true },
   { id: ACU_GER, nombre: "Acuerdos · Gerencia agrícola (observación)", version: 1, activa: true, campos: [], mod_eval: "soporte", fija: true }
 ];
+const PTTO_ID = "ptto_mo";
+const PLA_PTTO = [{ id: PTTO_ID, nombre: "Presupuesto de mano de obra · Ver", version: 1, activa: true, campos: [], mod_eval: "soporte", fija: true }];
 const PLA_COMBUSTIBLE = { id: COMB_ID, nombre: "Reserva de combustible", version: 1, activa: true, campos: [], mod_eval: "soporte", fija: true };
 
 // Módulos de evaluación (el módulo "Agrícola" es de administración y no recibe registros)
@@ -182,6 +184,8 @@ function doPost(e) {
         return salida(configObtener_(d, us));
       case "clave_cambiar":
         return salida(claveCambiar_(d, us));
+      case "ptto_ver":
+        return salida(pttoVer_(d, us));
       case "acuerdo_listar":
         return salida(acuerdoListar_(d, us));
       case "acuerdo_guardar":
@@ -190,9 +194,16 @@ function doPost(e) {
         return salida(acuerdoAnular_(d, us));
       case "acuerdo_archivo_quitar":
         return salida(acuerdoArchivoQuitar_(d, us));
+      case "supervision":
+      case "ruta":
+      case "exportar":
+        if (us.rol === "supervisor") return salida(accionSup_(d, us));
+        if (us.rol !== "admin") return salida({ ok: false, error: "No tienes permiso para esta acción" });
+        return salida(accionAdmin_(d, us));
       case "usuario_listar":
       case "usuario_guardar":
       case "usuario_estado":
+      case "ptto_cargar":
       case "maestra_guardar":
       case "maestra_importar":
       case "lote_estado":
@@ -209,9 +220,6 @@ function doPost(e) {
       case "variedad_eliminar":
       case "placa_guardar":
       case "placa_eliminar":
-      case "supervision":
-      case "ruta":
-      case "exportar":
         if (us.rol !== "admin") return salida({ ok: false, error: "No tienes permiso para esta acción" });
         return salida(accionAdmin_(d, us));
       default:
@@ -343,7 +351,22 @@ function autenticar_(token) {
   const t = leerToken_(token);
   if (!t) return null;
   const us = usuariosAuth_().find(x => x.usuario === t.u);
-  return us && us.activo ? us : null;
+  return us && us.activo ? expandirSupervisor_(us) : null;
+}
+// El supervisor tiene acceso total a sus módulos: todas sus cartillas (y las fijas de Soporte) y todos los sub fundos.
+// Se calcula en cada pedido, así una cartilla o un lote nuevo del módulo le llega sin tocar su usuario.
+function expandirSupervisor_(us) {
+  if (us.rol !== "supervisor") return us;
+  const c = Object.assign({}, us);
+  c.mods = us.plantillas.filter(x => x.indexOf("mod:") === 0).map(x => x.slice(4));
+  const ids = plantillasCache_().filter(p => c.mods.indexOf((modulo_(p.mod_eval) || MODULOS[0]).id) >= 0).map(p => p.id);
+  if (c.mods.indexOf("soporte") >= 0) ids.push(COMB_ID, ACU_ID, ACU_SEG, ACU_GER);
+  if (us.plantillas.indexOf(PTTO_ID) >= 0) ids.push(PTTO_ID);
+  c.plantillas = ids;
+  const sf = {};
+  maestraCache_().forEach(x => { if (x.sub_fundo) sf[x.sub_fundo] = 1; });
+  c.subfundos = Object.keys(sf);
+  return c;
 }
 
 /* ============================ USUARIOS ============================ */
@@ -421,7 +444,7 @@ function usuarioGuardar_(d, admin) {
   if (!previo && !/^[a-z0-9._-]{3,30}$/.test(usuario)) return fallo_("Usuario no válido: usa 3 a 30 letras minúsculas, números, punto, guion o guion bajo");
   if (!/^\d{8}$/.test(dni)) return fallo_("El DNI debe tener 8 dígitos");
   if (!nombre) return fallo_("Falta el nombre completo");
-  if (rol !== "admin" && rol !== "evaluador") return fallo_("Rol no válido");
+  if (rol !== "admin" && rol !== "evaluador" && rol !== "supervisor") return fallo_("Rol no válido");
   if (!estatus) return fallo_("Estatus no válido (usa ACTIVO o CERRADO)");
   if (!previo && clave.length < MIN_CLAVE) return fallo_("La clave debe tener al menos " + MIN_CLAVE + " caracteres");
   if (previo && clave && clave.length < MIN_CLAVE) return fallo_("La clave debe tener al menos " + MIN_CLAVE + " caracteres");
@@ -432,8 +455,18 @@ function usuarioGuardar_(d, admin) {
   }
 
   // El administrador tiene todos los permisos: no necesita accesos asignados
-  const subfundos = rol === "admin" ? [] : listaTexto_(d.subfundos);
-  const plantillas = rol === "admin" ? [] : listaTexto_(d.plantillas);
+  // El supervisor no lleva sub fundos ni cartillas sueltas: se guarda la lista de módulos como "mod:<id>" en la columna de plantillas.
+  let subfundos = rol === "admin" || rol === "supervisor" ? [] : listaTexto_(d.subfundos);
+  let plantillas = rol === "admin" ? [] : listaTexto_(d.plantillas);
+  if (rol === "supervisor") {
+    plantillas = [];
+    listaTexto_(d.plantillas).forEach(x => {
+      const m = x.indexOf("mod:") === 0 ? modulo_(x.slice(4)) : null;
+      if (m && plantillas.indexOf("mod:" + m.id) < 0) plantillas.push("mod:" + m.id);
+    });
+    if (listaTexto_(d.plantillas).indexOf(PTTO_ID) >= 0) plantillas.push(PTTO_ID);     // permiso opcional: ver presupuesto de mano de obra
+    if (!plantillas.filter(x => x.indexOf("mod:") === 0).length) return fallo_("Elige al menos un módulo para el supervisor");
+  } else plantillas = plantillas.filter(x => x.indexOf("mod:") !== 0);
 
   const sh = hojaUsuarios_();
   const salt = clave ? Utilities.getUuid().replace(/-/g, "") : (previo ? previo.salt : "");
@@ -1739,7 +1772,7 @@ function configObtener_(d, us) {
   const v = versionCfg_();
   if (Number(d.version) === v) return { ok: true, cambio: false, version: v };
   let maestra = maestraCache_();
-  let pl = plantillasCache_().concat([PLA_COMBUSTIBLE], PLA_ACUERDOS).map(p => ({ id: p.id, nombre: p.nombre, version: p.version, activa: p.activa, campos: p.campos, mod_eval: p.mod_eval, fija: !!p.fija, cfg: p.cfg || normCfg_({}) }));
+  let pl = plantillasCache_().concat([PLA_COMBUSTIBLE], PLA_ACUERDOS, PLA_PTTO).map(p => ({ id: p.id, nombre: p.nombre, version: p.version, activa: p.activa, campos: p.campos, mod_eval: p.mod_eval, fija: !!p.fija, cfg: p.cfg || normCfg_({}) }));
   let umb = [], fun = [], vars = [], plc = [], are = [];
   if (us.rol === "admin") {
     umb = umbrales_();
@@ -1763,6 +1796,16 @@ function configObtener_(d, us) {
   return { ok: true, cambio: true, version: v, maestra: maestra, plantillas: pl, umbrales: umb, fundos: fun, variedades: vars, placas: plc, areas: are };
 }
 
+// Supervisor: solo supervisión, descarga y mapa, y solo de sus módulos.
+function accionSup_(d, us) {
+  switch (d.accion) {
+    case "supervision": return supervision_(d, us);
+    case "exportar":    return exportar_(d, us);
+    case "ruta":        return ruta_(d, us);
+  }
+  return fallo_("No tienes permiso para esta acción");
+}
+
 function accionAdmin_(d, admin) {
   switch (d.accion) {
     case "usuario_listar":
@@ -1783,6 +1826,7 @@ function accionAdmin_(d, admin) {
       return { ok: true, version: subirVersion_() };
     }
 
+    case "ptto_cargar":       return pttoCargar_(d, admin);
     case "maestra_guardar":   return maestraGuardar_(d.fila);
     case "maestra_importar":  return maestraImportar_(d.filas);
     case "lote_estado":       return loteEstado_(d);
@@ -2106,7 +2150,7 @@ function valorExportar_(v) {
   }
   return v === null || v === undefined ? "" : String(v);
 }
-function exportar_(d) {
+function exportar_(d, us) {
   d = d || {};
   procesarRecepcion_();            // lo recién enviado debe estar ya en la hoja de la cartilla
   const desde = fechaValida_(String(d.desde || "")) ? String(d.desde) : "";
@@ -2117,6 +2161,7 @@ function exportar_(d) {
   const p = pid === COMB_ID ? PLA_COMBUSTIBLE : (plantillas_().find(x => x.id === pid) || null);
   if (!p) return fallo_("La cartilla ya no existe");
   const mod = modulo_(p.mod_eval) || MODULOS[0];
+  if (us && us.rol === "supervisor" && us.mods.indexOf(mod.id) < 0) return fallo_("No tienes acceso a este módulo");
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let sh = null, propia = false;
   if (!mod.fija) {
@@ -2161,7 +2206,8 @@ function exportar_(d) {
 
 // Resumen de actividad entre dos fechas (por defecto, hoy): quién registró, cuánto, a qué hora y en qué cartilla.
 // Lee solo el final de cada hoja (las últimas 4000 filas) para no demorar.
-function supervision_(d) {
+function supervision_(d, us) {
+  const alcance = us && us.rol === "supervisor" ? us.mods : null;     // null = todos los módulos (administrador)
   procesarRecepcion_();
   const hoy = hoy_();
   const desde = fechaValida_(String(d.desde || "")) ? String(d.desde) : hoy;
@@ -2170,7 +2216,7 @@ function supervision_(d) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const props = PropertiesService.getScriptProperties();
   const fuentes = [];
-  const agregar = (sh, mod) => { if (sh && !fuentes.some(x => x.sh === sh)) fuentes.push({ sh: sh, mod: mod }); };
+  const agregar = (sh, mod) => { if (sh && (!alcance || alcance.indexOf(mod.id) >= 0) && !fuentes.some(x => x.sh === sh)) fuentes.push({ sh: sh, mod: mod }); };
   plantillas_().forEach(p => {
     const g = props.getProperty("hoja_" + p.id);
     if (g) agregar(ss.getSheetByName(g), modulo_(p.mod_eval) || MODULOS[0]);
@@ -2210,7 +2256,12 @@ function supervision_(d) {
       total++;
     });
   });
-  const activos = usuarios_().filter(u => u.activo && u.rol === "evaluador");
+  let activos = usuarios_().filter(u => u.activo && u.rol === "evaluador");
+  if (alcance) {      // solo quienes tienen alguna cartilla de sus módulos
+    const ids = {}; plantillas_().forEach(p => { if (alcance.indexOf((modulo_(p.mod_eval) || MODULOS[0]).id) >= 0) ids[p.id] = 1; });
+    if (alcance.indexOf("soporte") >= 0) { ids[COMB_ID] = 1; ids[ACU_ID] = 1; ids[ACU_SEG] = 1; ids[ACU_GER] = 1; }
+    activos = activos.filter(u => u.plantillas.some(x => ids[x]));
+  }
   return {
     ok: true, desde: desde, hasta: hasta, total: total, anulados: anulados, alertas: alertas, truncado: truncado,
     por_usuario: Object.keys(porUsuario).map(k => porUsuario[k]).sort((a, b) => b.registros - a.registros),
@@ -2294,7 +2345,8 @@ function cerrarCampanasAhora() {
 function cerrarCampanasDiario() { cerrarCampanasVencidas_(true); }
 
 // Puntos GPS de las evaluaciones del periodo, para el mapa de recorrido (máx. 1500)
-function ruta_(d) {
+function ruta_(d, us) {
+  const alcance = us && us.rol === "supervisor" ? us.mods : null;
   procesarRecepcion_();
   const hoy = hoy_();
   const desde = fechaValida_(String(d.desde || "")) ? String(d.desde) : hoy;
@@ -2305,12 +2357,14 @@ function ruta_(d) {
   const pid = String(d.plantilla_id || "");
   const fuentes = [];
   const agregar = sh => { if (sh && !fuentes.some(x => x === sh)) fuentes.push(sh); };
+  if (alcance && pid) { const pp = plantillas_().find(x => x.id === pid); if (!pp || alcance.indexOf((modulo_(pp.mod_eval) || MODULOS[0]).id) < 0) return fallo_("No tienes acceso a este módulo"); }
   plantillas_().forEach(p => {
     if (pid && p.id !== pid) return;
+    if (alcance && alcance.indexOf((modulo_(p.mod_eval) || MODULOS[0]).id) < 0) return;
     const g = props.getProperty("hoja_" + p.id);
     if (g) agregar(ss.getSheetByName(g));
   });
-  if (!pid) MODULOS.forEach(m => { if (m.id === "soporte") return; let sh = ss.getSheetByName(m.hoja); if (!sh && m.id === "fitosanidad") sh = ss.getSheetByName(HOJA_VIEJA); agregar(sh); });
+  if (!pid) MODULOS.forEach(m => { if (m.id === "soporte") return; if (alcance && alcance.indexOf(m.id) < 0) return; let sh = ss.getSheetByName(m.hoja); if (!sh && m.id === "fitosanidad") sh = ss.getSheetByName(HOJA_VIEJA); agregar(sh); });
   const MAXP = 1500;
   const pts = [];
   let truncado = false;
@@ -2565,4 +2619,115 @@ function acuerdoArchivoQuitar_(d, us) {
   if (o) acuHoja_().getRange(o.fila, ACU_COLS.indexOf("n_archivos") + 1).setValue(acuArchivos_().filter(x => x.acuerdo_id === o.id).length);
   acuHist_(a.acuerdo_id, us, "Archivo quitado: " + a.nombre);
   return { ok: true };
+}
+
+
+/* ============================ PRESUPUESTO DE MANO DE OBRA ============================ */
+// El administrador sube el presupuesto y lo ejecutado (por lote, actividad y mes). Jefes y supervisores con el permiso
+// «ptto_mo» ven solo los lotes de sus sub fundos. Las cifras son tal cual se cargan: la app no inventa ni corrige datos.
+const HOJA_PTTO = "Ptto_MO", HOJA_EJEC = "Ejec_MO";
+const PTTO_COLS = ["clave","sub_fundo","modulo","lote","actividad","periodo","soles","jornales","cargado","cargado_por"];
+function pttoHoja_(tipo) {
+  const nombre = tipo === "ptto" ? HOJA_PTTO : HOJA_EJEC;
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(nombre);
+  if (!sh) {
+    sh = ss.insertSheet(nombre);
+    asegurarTamano_(sh, 2, PTTO_COLS.length);
+    sh.getRange(1, 1, 1, PTTO_COLS.length).setValues([PTTO_COLS.map(c => (tipo === "ptto" || c !== "soles" && c !== "jornales") ? c : (c === "soles" ? "soles_ejecutados" : "jornales_ejecutados"))]).setFontWeight("bold");
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+function pttoNum_(v) {
+  if (typeof v === "number") return isFinite(v) ? v : NaN;
+  const x = Number(String(v === undefined || v === null ? "" : v).trim());
+  return String(v).trim() === "" ? NaN : x;
+}
+function pttoClave_(f) { return [f.sub_fundo, f.modulo, f.lote, f.actividad, f.periodo].map(normTxt_).join("|"); }
+
+function pttoCargar_(d, admin) {
+  const tipo = d.tipo === "ptto" || d.tipo === "ejec" ? d.tipo : "";
+  if (!tipo) return fallo_("Indica si es presupuesto o ejecutado");
+  const filas = Array.isArray(d.filas) ? d.filas : [];
+  if (!filas.length || filas.length > 2000) return fallo_("Cada envío debe traer entre 1 y 2000 filas");
+  const cargaId = String(d.carga_id || ""), lote = Number(d.lote_n) || 0;
+  if (!/^[\w\-]{6,60}$/.test(cargaId)) return fallo_("Código de carga no válido");
+  const props = PropertiesService.getScriptProperties();
+  const marca = cargaId + ":" + lote;
+  if (props.getProperty("PTTO_ULT_" + tipo) === marca) return { ok: true, repetido: true };     // reintento del mismo envío
+  const corte = String(d.corte || "");
+  if (lote === 0 && !fechaValida_(corte)) return fallo_("Indica la fecha de corte de los datos (día hasta el que llega la información)");
+  const limpias = {}, orden = [], errores = [];
+  filas.forEach((f, i) => {
+    const o = { sub_fundo: limpiar_(f.sub_fundo).slice(0, 40), modulo: limpiar_(f.modulo).slice(0, 40), lote: limpiar_(f.lote).slice(0, 40),
+                actividad: limpiar_(f.actividad).slice(0, 80), periodo: String(f.periodo || "").trim() };
+    const soles = pttoNum_(f.soles), jor = f.jornales === "" || f.jornales === undefined || f.jornales === null ? 0 : pttoNum_(f.jornales);
+    if (!o.sub_fundo || !o.lote || !o.actividad) { errores.push("Fila " + (i + 1) + ": falta sub fundo, lote o actividad"); return; }
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(o.periodo)) { errores.push("Fila " + (i + 1) + ": periodo no válido (" + o.periodo + ")"); return; }
+    if (!isFinite(soles) || Math.abs(soles) > 1e9) { errores.push("Fila " + (i + 1) + ": monto no válido"); return; }
+    if (!isFinite(jor) || Math.abs(jor) > 1e7) { errores.push("Fila " + (i + 1) + ": jornales no válidos"); return; }
+    o.soles = Math.round(soles * 100) / 100; o.jornales = Math.round(jor * 100) / 100;
+    const k = pttoClave_(o);
+    if (limpias[k]) { limpias[k].soles = Math.round((limpias[k].soles + o.soles) * 100) / 100; limpias[k].jornales = Math.round((limpias[k].jornales + o.jornales) * 100) / 100; }
+    else { limpias[k] = o; orden.push(k); }
+  });
+  if (errores.length) return { ok: false, error: "Hay filas con errores; no se cargó nada. " + errores.slice(0, 5).join(" · ") + (errores.length > 5 ? " (y " + (errores.length - 5) + " más)" : "") };
+  const sh = pttoHoja_(tipo), ahora = new Date();
+  const nuevas = orden.map(k => { const o = limpias[k]; return [k, o.sub_fundo, o.modulo, o.lote, o.actividad, o.periodo, o.soles, o.jornales, ahora, admin.usuario]; });
+  let reemplazadas = 0;
+  const n = sh.getLastRow();
+  if (d.reemplazar) {
+    if (lote === 0 && n > 1) { sh.getRange(2, 1, n - 1, PTTO_COLS.length).clearContent(); }
+    const ini = lote === 0 ? 1 : sh.getLastRow();
+    asegurarTamano_(sh, ini + nuevas.length + 1, PTTO_COLS.length);
+    sh.getRange(ini + 1, 1, nuevas.length, PTTO_COLS.length).setValues(nuevas);
+  } else {
+    // sumar/actualizar solo las filas que llegan; las demás quedan como están
+    const exist = n > 1 ? sh.getRange(2, 1, n - 1, 1).getValues() : [];
+    const pos = {}; exist.forEach((r, i) => { pos[String(r[0])] = i + 2; });
+    const aAnadir = [];
+    nuevas.forEach(f => { if (pos[f[0]]) { sh.getRange(pos[f[0]], 1, 1, PTTO_COLS.length).setValues([f]); reemplazadas++; } else aAnadir.push(f); });
+    if (aAnadir.length) { const ini = sh.getLastRow(); asegurarTamano_(sh, ini + aAnadir.length + 1, PTTO_COLS.length); sh.getRange(ini + 1, 1, aAnadir.length, PTTO_COLS.length).setValues(aAnadir); }
+  }
+  props.setProperty("PTTO_ULT_" + tipo, marca);
+  if (lote === 0 && corte) props.setProperty("PTTO_CORTE_" + tipo, corte);
+  props.setProperty("PTTO_ACT_" + tipo, Utilities.formatDate(ahora, tz_(), "yyyy-MM-dd HH:mm"));
+  // ¿Los lotes coinciden con el programa de producción? (si no, el jefe no los verá o verá cifras sueltas)
+  const conocidos = {}; maestraCache_().forEach(m => { conocidos[[m.sub_fundo, m.modulo, m.lote].map(normTxt_).join("|")] = 1; });
+  const sinMatch = {};
+  nuevas.forEach(f => { const k = [f[1], f[2], f[3]].map(normTxt_).join("|"); if (!conocidos[k]) sinMatch[f[1] + " · " + f[2] + " · " + f[3]] = 1; });
+  return { ok: true, cargadas: nuevas.length, reemplazadas: reemplazadas, sin_match: Object.keys(sinMatch).slice(0, 15), sin_match_n: Object.keys(sinMatch).length };
+}
+
+function pttoVer_(d, us) {
+  const adm = us.rol === "admin";
+  if (!adm && (us.plantillas || []).indexOf(PTTO_ID) < 0) return fallo_("No tienes permiso para ver el presupuesto");
+  const hoy = hoy_();
+  const desde = /^\d{4}-\d{2}$/.test(String(d.desde || "")) ? d.desde : hoy.slice(0, 4) + "-01";
+  const hasta = /^\d{4}-\d{2}$/.test(String(d.hasta || "")) ? d.hasta : hoy.slice(0, 7);
+  const permitidos = adm ? null : (us.subfundos || []).map(normTxt_);
+  const filtroSf = d.sub_fundo ? normTxt_(d.sub_fundo) : "";
+  const acum = {}, subf = {}, props = PropertiesService.getScriptProperties();
+  ["ptto", "ejec"].forEach(tipo => {
+    const sh = pttoHoja_(tipo), n = sh.getLastRow();
+    if (n < 2) return;
+    sh.getRange(2, 2, n - 1, 7).getValues().forEach(r => {      // sub_fundo, modulo, lote, actividad, periodo, soles, jornales
+      const sf = String(r[0]);
+      if (!sf) return;
+      if (permitidos && permitidos.indexOf(normTxt_(sf)) < 0) return;
+      subf[sf] = 1;
+      if (filtroSf && normTxt_(sf) !== filtroSf) return;
+      const k = [sf, r[1], r[2], r[3]].join("\u0001");
+      const a = acum[k] || (acum[k] = { sf: sf, mo: String(r[1]), lo: String(r[2]), ac: String(r[3]), ps: 0, pj: 0, es: 0, ej: 0, pt: 0 });
+      const per = String(r[4]), soles = Number(r[5]) || 0, jor = Number(r[6]) || 0;
+      if (tipo === "ptto") { a.pt += soles; if (per >= desde && per <= hasta) { a.ps += soles; a.pj += jor; } }
+      else if (per >= desde && per <= hasta) { a.es += soles; a.ej += jor; }
+    });
+  });
+  const r2 = x => Math.round(x * 100) / 100;
+  const filas = Object.keys(acum).map(k => { const a = acum[k]; return [a.sf, a.mo, a.lo, a.ac, r2(a.ps), r2(a.pj), r2(a.es), r2(a.ej), r2(a.pt)]; });
+  return { ok: true, desde: desde, hasta: hasta, filas: filas, sub_fundos: Object.keys(subf).sort(),
+           corte: { ptto: props.getProperty("PTTO_CORTE_ptto") || "", ejec: props.getProperty("PTTO_CORTE_ejec") || "" },
+           actualizado: { ptto: props.getProperty("PTTO_ACT_ptto") || "", ejec: props.getProperty("PTTO_ACT_ejec") || "" } };
 }

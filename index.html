@@ -71,6 +71,15 @@ input[type=checkbox]{width:auto;margin-right:8px;transform:scale(1.3)}
 .acu-res div{background:var(--suave);border-radius:10px;padding:6px 2px}.acu-res b{display:block;font-size:20px}.acu-res span{font-size:11px;color:var(--tenue)}
 .acu-arch{display:flex;gap:8px;align-items:center;margin:6px 0}.acu-arch a{flex:1;word-break:break-all;color:var(--pri-osc)}
 .acu-arch button{width:auto;flex:0 0 auto;padding:6px 10px;font-size:14px;border:1.5px solid var(--rojo);color:var(--rojo);background:var(--card);border-radius:8px}
+.pt-lote{background:var(--card);border:1px solid var(--borde);border-radius:12px;padding:10px 12px;margin-bottom:8px}
+.pt-lote>button{all:unset;display:block;width:100%;cursor:pointer}
+.pt-lote b{font-size:16px}.pt-lote small{color:var(--tenue);display:block}
+.pt-fila{display:flex;justify-content:space-between;gap:8px;margin-top:4px;font-size:14px}.pt-fila span:last-child{font-weight:700}
+.pt-bar{height:9px;border-radius:5px;background:var(--suave);overflow:hidden;margin:6px 0 2px}.pt-bar i{display:block;height:100%;background:#2e8b57}
+.pt-bar.av i{background:#e0a100}.pt-bar.mal i{background:#c0392b}
+.pt-act{margin-top:8px;border-top:1px dashed var(--borde);padding-top:6px}
+.pt-act table{width:100%;border-collapse:collapse;font-size:13px}.pt-act th,.pt-act td{padding:3px 4px;text-align:right}.pt-act th:first-child,.pt-act td:first-child{text-align:left}
+.pt-tot{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}.pt-tot div{background:var(--suave);border-radius:10px;padding:8px}.pt-tot b{display:block;font-size:20px}.pt-tot span{font-size:12px;color:var(--tenue)}
 .btn.peligro{background:var(--card);color:var(--rojo);border:2px solid var(--rojo)}
 .btn:disabled{opacity:.5}
 .barra-guardar{position:fixed;left:0;right:0;bottom:56px;padding:8px 12px;background:linear-gradient(transparent,var(--fondo) 30%);z-index:4}
@@ -612,7 +621,7 @@ textarea{min-height:110px}
     <div class="grid2">
       <div><label for="nu-dni">DNI</label><input id="nu-dni" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="8 dígitos"></div>
       <div><label for="nu-rol">Rol</label>
-        <select id="nu-rol"><option value="evaluador">Evaluador</option><option value="admin">Administrador</option></select>
+        <select id="nu-rol"><option value="evaluador">Evaluador</option><option value="supervisor">Supervisor</option><option value="admin">Administrador</option></select>
       </div>
     </div>
     <label for="nu-nombre">Nombre completo</label>
@@ -626,6 +635,12 @@ textarea{min-height:110px}
     <label for="nu-clave" id="nu-clave-lbl">Clave</label>
     <input id="nu-clave" autocomplete="off" autocapitalize="none" placeholder="Mínimo 6 caracteres">
 
+    <div id="acc-sup" hidden>
+      <label>Módulos que supervisa</label>
+      <div class="chk-list" id="acc-mod"></div>
+      <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" id="acc-sup-ptto" style="width:auto;margin:0"> También puede ver el presupuesto de mano de obra (de todos los sub fundos)</label>
+      <p class="ayuda">El supervisor tiene acceso completo solo a los módulos marcados: evalúa en todas sus cartillas y sub fundos, ve quién evaluó y cuántos, descarga los datos por fechas y ve el mapa de recorrido. No administra usuarios ni cartillas.</p>
+    </div>
     <div id="acc-wrap">
       <label>Sub fundos con acceso</label>
       <div class="chk-list" id="acc-sub"></div>
@@ -714,6 +729,38 @@ textarea{min-height:110px}
   <p class="ayuda" style="text-align:center">Versión 12.0 · Los datos quedan en este celular hasta que se envían a la hoja central.</p>
 </section>
 
+<!-- ================= PRESUPUESTO DE MANO DE OBRA ================= -->
+<section id="s-ptto">
+  <div class="card">
+    <label style="margin-bottom:0">Presupuesto de mano de obra</label>
+    <p class="ayuda" id="pt-corte"></p>
+    <div class="fila"><div><label for="pt-desde">Desde</label><input id="pt-desde" type="month"></div>
+    <div><label for="pt-hasta">Hasta</label><input id="pt-hasta" type="month"></div></div>
+    <label for="pt-sf">Sub fundo</label><select id="pt-sf"></select>
+    <label for="pt-busca">Buscar lote o actividad</label><input id="pt-busca" type="search" autocomplete="off">
+    <p class="ayuda" id="pt-info"></p>
+  </div>
+  <div class="card"><div class="pt-tot" id="pt-res"></div></div>
+  <div id="pt-lista"></div>
+</section>
+<section id="s-ptto-carga">
+  <div class="card">
+    <label style="margin-bottom:0">Cargar presupuesto o ejecutado</label>
+    <p class="ayuda">Pega las filas copiadas de Excel (con la fila de títulos) o elige un archivo CSV. Columnas: <b>sub_fundo, modulo, lote, actividad, periodo, soles, jornales</b> (jornales es opcional). El periodo puede ser 2026-03, 03/2026 o una fecha; si hay varias filas del mismo lote, actividad y mes, se suman.</p>
+    <label for="pc-tipo">¿Qué vas a cargar?</label>
+    <select id="pc-tipo"><option value="ptto">Presupuesto</option><option value="ejec">Ejecutado (real)</option></select>
+    <label for="pc-corte">Datos al día</label><input id="pc-corte" type="date">
+    <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" id="pc-reempl" style="width:auto;margin:0" checked> Reemplazar todo lo cargado antes de este tipo</label>
+    <p class="ayuda">Marcado: lo anterior se borra y queda solo este archivo (lo normal si subes el acumulado completo). Desmarcado: solo se actualizan las filas que vengan.</p>
+    <textarea id="pc-texto" placeholder="Pega aquí desde Excel…" style="min-height:120px"></textarea>
+    <input id="pc-file" type="file" accept=".csv,.txt,text/csv,text/plain" hidden>
+    <button class="btn sec" id="pc-elegir">📂 Elegir archivo CSV</button>
+    <button class="btn sec" id="pc-plantilla">⬇️ Bajar plantilla de ejemplo</button>
+    <button class="btn" id="pc-revisar">Revisar</button>
+    <p class="ayuda" id="pc-msg"></p>
+    <button class="btn" id="pc-cargar" hidden>Cargar</button>
+  </div>
+</section>
 <!-- ================= ACUERDOS (módulo Soporte) ================= -->
 <section id="s-acuerdos">
   <div class="card aviso" id="ac-cola" hidden></div>
@@ -801,10 +848,10 @@ textarea{min-height:110px}
    Pega aquí la URL que te da Apps Script (termina en /exec).
    Sin esta URL nadie puede ingresar a la app. */
 const SYNC = {
-  url: "https://script.google.com/macros/s/AKfycbwww3I9xUCzQB6H5EODxcDwl-9NZbZzlCoVULoBgzoXq6dSm1jNym100zLT19RXE3EZ/exec"
+  url: ""
 };
 
-const ROLES = { admin:"Administrador", evaluador:"Evaluador" };
+const ROLES = { admin:"Administrador", supervisor:"Supervisor", evaluador:"Evaluador" };
 const NIV = ["campana","sub_fundo","fundo","modulo","lote","turno","valvula"];
 const NIV_TXT = { campana:"Campaña", sub_fundo:"Sub fundo", fundo:"Fundo", modulo:"Módulo", lote:"Lote", turno:"Turno", valvula:"Válvula" };
 const SEDES = ["CARAZ","ICA","NEPEÑA","NAZCA","CASCAS"];
@@ -860,6 +907,7 @@ const modNombre = id => id==="soporte" ? SOP.n : (MODS.find(m=>m.id===id)||MODS[
 const tieneComb = () => CFG.plantillas.some(p=>p.id==="combustible"&&p.activa);
 const permAcu = () => { const adm=!!(SES&&SES.rol==="admin"), has=id=>CFG.plantillas.some(p=>p.id===id&&p.activa);
   return {reg:adm||has("acuerdos")||has("acuerdos_seg"), seg:adm||has("acuerdos_seg"), ger:adm||has("acuerdos_ger")}; };
+const tienePtto = () => SES&&(SES.rol==='admin'||CFG.plantillas.some(p=>p.id==='ptto_mo'&&p.activa));
 const tieneAcuerdos = () => { const p=permAcu(); return p.reg||p.ger; };
 const tieneSoporte = () => tieneComb()||tieneAcuerdos();
 const esModReg = id => esEval(id) || id==="soporte";            // módulos que guardan registros en el celular
@@ -1040,7 +1088,7 @@ function iniciarSesion(u){
   $("mi-res").innerHTML=""; $("mi-texto").value="";
   MODACT=""; setTitulo();
   construirNav(); aplicarConfig(true); iniciarGPS();
-  if(SES.rol!=="admin"){ const d=modulosDisponibles(); if(d.length===1) entrarModulo(d[0]); }
+  if(SES.rol==="evaluador"){ const d=modulosDisponibles(); if(d.length===1) entrarModulo(d[0]); }
   refrescarRegistros().then(()=>pedirSync());
   cargarConfig(true, true);
   if(navigator.storage && navigator.storage.persist) navigator.storage.persist();
@@ -1079,12 +1127,13 @@ $("gps").onclick=()=>{ iniciarGPS(true); };
 /* ---------- Navegación por módulo ---------- */
 function setTitulo(){
   const m=MODACT==="soporte" ? SOP : MODS.find(x=>x.id===MODACT);
-  $("h-titulo").innerHTML = MODACT==="agricola" ? "🗺️ Agrícola" : MODACT==="admin" ? "👥 Administración" : MODACT==="supervision" ? "📊 Supervisión" : m ? `${m.i} ${esc(m.n)}` : "🌿 Evaluaciones";
+  $("h-titulo").innerHTML = MODACT==="agricola" ? "🗺️ Agrícola" : MODACT==="admin" ? "👥 Administración" : MODACT==="supervision" ? "📊 Supervisión" : MODACT==="ptto" ? "💰 Presupuesto M.O." : m ? `${m.i} ${esc(m.n)}` : "🌿 Evaluaciones";
 }
 function pestanasMod(){
   if(MODACT==="agricola") return [["s-maestra","🗺️","Programa"],["s-fundos","🏞️","Fundos"],["s-variedades","🍇","Variedades"],["s-umbrales","🎯","Umbrales"]];
   if(MODACT==="admin") return [["s-plantilla","🧩","Plantillas"],["s-usuarios","👥","Usuarios"]];
   if(MODACT==="supervision") return [["s-supervision","📊","Supervisión"]];
+  if(MODACT==="ptto") return SES.rol==="admin" ? [["s-ptto","💰","Presupuesto"],["s-ptto-carga","⬆️","Cargar datos"]] : [["s-ptto","💰","Presupuesto"]];
   if(MODACT==="soporte"){
     const adm=SES&&SES.rol==="admin", t=[];
     if(adm||tieneComb()) t.push(["s-reserva","⛽","Reserva"],["s-registros","📋","Registros"]);
@@ -1102,7 +1151,7 @@ function construirNav(){
   irA(p.length?p[0][0]:"s-inicio");
 }
 function entrarModulo(id){
-  if(SES.rol!=="admin" && !esEval(id) && id!=="soporte") return;
+  if(SES.rol!=="admin" && !esEval(id) && id!=="soporte" && !(id==="supervision" && SES.rol==="supervisor") && !(id==="ptto" && tienePtto())) return;
   MODACT=id; setTitulo();
   aplicarConfig(true);
   construirNav();
@@ -1116,6 +1165,7 @@ function irA(id){
   if(id==="s-registros") refrescarRegistros();
   if(id==="s-evaluar"){ mostrarBorradorEval(); if(cfgDe(plantillaActual()).fecha_editable) ponerFechaAuto(); }
   if(id==="s-supervision"){ poblarDescarga(); renderSupervision(); }
+  if(id==="s-ptto") pttoAbrir();
   if(id==="s-usuarios"){ renderAccesos(); cargarUsuarios(); }
   if(id==="s-maestra") renderMaestra();
   if(id==="s-fundos") renderFundos();
@@ -1151,6 +1201,8 @@ async function renderInicio(){
     const pe=pend.soporte||0;
     t.push(`<button class="tile" data-mod="soporte"><span class="ic">${SOP.i}</span><b>${SOP.n}</b><small>${adm?`${(CFG.placas||[]).length} placas · acuerdos`:[tieneComb()?"Reserva de combustible":"",tieneAcuerdos()?"Acuerdos":""].filter(Boolean).join(" · ")}${pe?` <span class="pend">${pe} sin enviar</span>`:""}</small></button>`);
   }
+  if(tienePtto()) t.push(`<button class="tile${adm?" adm":""}" data-mod="ptto"><span class="ic">💰</span><b>Presupuesto M.O.</b><small>Presupuesto y ejecución de mano de obra por lote</small></button>`);
+  if(SES.rol==="supervisor") t.push(`<button class="tile adm" data-mod="supervision"><span class="ic">📊</span><b>Supervisión</b><small>Quién evaluó y cuántos · descargas de tu módulo</small></button>`);
   if(adm){
     t.push(`<button class="tile adm" data-mod="agricola"><span class="ic">🗺️</span><b>Agrícola</b><small>${abiertas().length} válvulas activas · ${(CFG.umbrales||[]).length} umbrales · ${(CFG.fundos||[]).length} fundos · ${(CFG.variedades||[]).length} variedades</small></button>`);
     t.push(`<button class="tile adm" data-mod="admin"><span class="ic">👥</span><b>Administración</b><small>Usuarios y plantillas</small></button>`);
@@ -1181,7 +1233,7 @@ async function cargarConfig(forzar, silencioso){
       const primera=!CFG.version;
       CFG={version:j.version,esquema:ESQUEMA,maestra:j.maestra||[],plantillas:j.plantillas||[],umbrales:j.umbrales||[],fundos:j.fundos||[],areas:j.areas||[],variedades:j.variedades||[],placas:j.placas||[]};
       saveCfgSrv(); aplicarConfig(false);
-      if(primera && SES.rol!=="admin" && !MODACT){      // primera descarga: si solo tiene un módulo, se abre directo
+      if(primera && SES.rol==="evaluador" && !MODACT){      // primera descarga: si solo tiene un módulo, se abre directo
         const d=modulosDisponibles();
         if(d.length===1) entrarModulo(d[0]);
       }
@@ -1753,6 +1805,139 @@ async function sincronizarFotos(){
   }
 }
 async function fotosPendientes(){ return (await fAll()||[]).filter(f=>!f.enviada).length; }
+
+/* ---------- Presupuesto de mano de obra ---------- */
+// El administrador sube presupuesto y ejecutado (Excel/CSV); jefes y supervisores ven por lote y actividad solo sus sub fundos.
+const PT={filas:[],abiertos:new Set(),meta:null};
+const ptKey=()=>`evalcampo_ptto_${SES?SES.usuario:""}`;
+const soles=n=>"S/ "+Number(n||0).toLocaleString("es-PE",{minimumFractionDigits:0,maximumFractionDigits:0});
+const num1=n=>Number(n||0).toLocaleString("es-PE",{maximumFractionDigits:1});
+function ptClase(ej,pt){ if(!(pt>0)) return ej>0?"mal":""; const p=ej*100/pt; return p>100?"mal":p>=90?"av":""; }
+async function pttoAbrir(){
+  const h=hoyISO(); if(!$("pt-desde").value) $("pt-desde").value=h.slice(0,4)+"-01"; if(!$("pt-hasta").value) $("pt-hasta").value=h.slice(0,7);
+  try{ const c=JSON.parse(localStorage.getItem(ptKey())||"null"); if(c&&!PT.meta){ PT.filas=c.filas; PT.meta=c; } }catch(e){}
+  pttoPintar();
+  if(!navigator.onLine){ $("pt-info").textContent=PT.meta?"Sin internet: se muestran los últimos datos descargados.":"Necesitas internet la primera vez."; return; }
+  try{
+    const j=await srv("ptto_ver",{desde:$("pt-desde").value,hasta:$("pt-hasta").value,sub_fundo:$("pt-sf").value},40000);
+    PT.filas=j.filas; PT.meta=j; $("pt-info").textContent="";
+    try{ localStorage.setItem(ptKey(),JSON.stringify({filas:j.filas,sub_fundos:j.sub_fundos,corte:j.corte,actualizado:j.actualizado,desde:j.desde,hasta:j.hasta})); }catch(e){}
+  }catch(e){ if(e.message!=="sesion") $("pt-info").textContent="No se pudo actualizar: "+e.message; }
+  pttoPintar();
+}
+function pttoPintar(){
+  const m=PT.meta||{}, sf=$("pt-sf").value, q=normTxt($("pt-busca").value);
+  $("pt-sf").innerHTML=`<option value="">Todos</option>`+(m.sub_fundos||[]).map(x=>`<option${x===sf?" selected":""}>${esc(x)}</option>`).join("");
+  $("pt-corte").textContent=m.corte&&(m.corte.ptto||m.corte.ejec)?`Presupuesto al ${m.corte.ptto||"—"} · Ejecutado al ${m.corte.ejec||"—"}`:"Aún no hay datos cargados.";
+  const lotes=new Map();
+  PT.filas.forEach(f=>{
+    if(sf&&f[0]!==sf) return;
+    const k=f[0]+"|"+f[1]+"|"+f[2], o=lotes.get(k)||{sf:f[0],mo:f[1],lo:f[2],ps:0,pj:0,es:0,ej:0,pt:0,acts:[]};
+    o.ps+=f[4]; o.pj+=f[5]; o.es+=f[6]; o.ej+=f[7]; o.pt+=f[8]; o.acts.push(f); lotes.set(k,o);
+  });
+  let l=[...lotes.values()].filter(o=>!q||normTxt([o.lo,o.sf,o.mo,...o.acts.map(a=>a[3])].join(" ")).includes(q));
+  const tot=l.reduce((a,o)=>({ps:a.ps+o.ps,es:a.es+o.es,pt:a.pt+o.pt,pj:a.pj+o.pj,ej:a.ej+o.ej}),{ps:0,es:0,pt:0,pj:0,ej:0});
+  $("pt-res").innerHTML=`<div><b>${soles(tot.ps)}</b><span>Presupuesto del periodo</span></div><div><b>${soles(tot.es)}</b><span>Ejecutado</span></div>
+    <div><b style="color:${tot.ps-tot.es<0?"var(--rojo)":"inherit"}">${soles(tot.ps-tot.es)}</b><span>Saldo del periodo</span></div><div><b>${tot.ps>0?Math.round(tot.es*100/tot.ps)+"%":"—"}</b><span>Ejecución vs presupuesto</span></div>
+    <div><b>${soles(tot.pt)}</b><span>Presupuesto total cargado</span></div><div><b>${tot.pt>0?Math.round(tot.es*100/tot.pt)+"%":"—"}</b><span>Consumo del total</span></div>`;
+  l.sort((a,b)=>(b.ps>0?b.es/b.ps:(b.es>0?9:0))-(a.ps>0?a.es/a.ps:(a.es>0?9:0)));
+  $("pt-lista").innerHTML=l.length?l.map(o=>{
+    const k=o.sf+"|"+o.mo+"|"+o.lo, cl=ptClase(o.es,o.ps), pct=o.ps>0?Math.round(o.es*100/o.ps):(o.es>0?999:0), abierto=PT.abiertos.has(k);
+    return `<div class="pt-lote"><button data-k="${esc(k)}"><b>Lote ${esc(o.lo)}</b><small>${esc(o.sf)} · módulo ${esc(o.mo)}</small>
+      <div class="pt-bar ${cl}"><i style="width:${Math.min(100,pct)}%"></i></div>
+      <div class="pt-fila"><span>Ptto del periodo</span><span>${soles(o.ps)}</span></div>
+      <div class="pt-fila"><span>Ejecutado</span><span>${soles(o.es)} (${o.ps>0?pct+"%":"sin ptto"})</span></div>
+      <div class="pt-fila"><span>Saldo</span><span style="color:${o.ps-o.es<0?"var(--rojo)":"inherit"}">${soles(o.ps-o.es)}</span></div>
+      <div class="pt-fila"><span>Ptto total del lote</span><span>${soles(o.pt)}</span></div></button>
+      ${abierto?`<div class="pt-act"><table><tr><th>Actividad</th><th>Ptto</th><th>Ejec.</th><th>%</th><th>Jorn. ej.</th></tr>${o.acts.sort((a,b)=>b[6]-a[6]).map(a=>`<tr><td>${esc(a[3])}</td><td>${soles(a[4])}</td><td>${soles(a[6])}</td><td style="color:${ptClase(a[6],a[4])==="mal"?"var(--rojo)":"inherit"}">${a[4]>0?Math.round(a[6]*100/a[4])+"%":"—"}</td><td>${num1(a[7])}</td></tr>`).join("")}</table></div>`:""}</div>`;
+  }).join(""):`<div class="card"><p class="ayuda">No hay datos para este filtro.</p></div>`;
+}
+$("pt-lista").addEventListener("click",e=>{ const b=e.target.closest("button[data-k]"); if(!b) return; const k=b.dataset.k; PT.abiertos.has(k)?PT.abiertos.delete(k):PT.abiertos.add(k); pttoPintar(); });
+["pt-desde","pt-hasta"].forEach(i=>$(i).addEventListener("change",pttoAbrir));
+$("pt-sf").addEventListener("change",pttoAbrir); $("pt-busca").addEventListener("input",pttoPintar);
+/* carga (administrador) */
+const PTC={filas:[]};
+function pcCSV(texto){
+  const t=String(texto).replace(/^\uFEFF/,""), l1=t.split(/\r?\n/)[0]||"";
+  const sep=[["\t",(l1.match(/\t/g)||[]).length],[";",(l1.match(/;/g)||[]).length],[",",(l1.match(/,/g)||[]).length]].sort((a,b)=>b[1]-a[1])[0][0];
+  const out=[]; let fila=[],c="",q=false;
+  for(let i=0;i<t.length;i++){ const ch=t[i];
+    if(q){ if(ch==='"'){ if(t[i+1]==='"'){ c+='"'; i++; } else q=false; } else c+=ch; }
+    else if(ch==='"') q=true; else if(ch===sep){ fila.push(c); c=""; }
+    else if(ch==="\n"||ch==="\r"){ if(ch==="\r"&&t[i+1]==="\n") i++; fila.push(c); c=""; if(fila.some(x=>x.trim()!=="")) out.push(fila); fila=[]; }
+    else c+=ch; }
+  fila.push(c); if(fila.some(x=>x.trim()!=="")) out.push(fila);
+  return out;
+}
+const MESES={ene:1,feb:2,mar:3,abr:4,may:5,jun:6,jul:7,ago:8,sep:9,set:9,oct:10,nov:11,dic:12};
+function pcPeriodo(v){ const r=pcPeriodo0(v); return /^\d{4}-(0[1-9]|1[0-2])$/.test(r)?r:""; }
+function pcPeriodo0(v){
+  v=String(v==null?"":v).trim(); let m;
+  if((m=/^(\d{4})[-\/](\d{1,2})(?:[-\/]\d{1,2})?/.exec(v))) return m[1]+"-"+m[2].padStart(2,"0");
+  if((m=/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})/.exec(v))) return m[3]+"-"+m[2].padStart(2,"0");
+  if((m=/^(\d{1,2})[-\/](\d{4})$/.exec(v))) return m[2]+"-"+m[1].padStart(2,"0");
+  if((m=/^([a-záéíóú]{3})[a-záéíóú]*[ \-\/.]*(\d{2}|\d{4})$/i.exec(v))&&MESES[normTxt(m[1]).slice(0,3)]){ const y=m[2].length===2?"20"+m[2]:m[2]; return y+"-"+String(MESES[normTxt(m[1]).slice(0,3)]).padStart(2,"0"); }
+  if(/^\d{5}$/.test(v)){ const d=new Date(Date.UTC(1899,11,30)+Number(v)*86400000); return d.toISOString().slice(0,7); }
+  return "";
+}
+function pcNumero(v){
+  let s=String(v==null?"":v).replace(/S\/\.?|\$|\s/gi,"").trim(); if(s==="") return null;
+  const neg=/^\(.*\)$/.test(s)||s.startsWith("-"); s=s.replace(/[()\-]/g,"");
+  const c=s.lastIndexOf(","), p=s.lastIndexOf(".");
+  if(c>=0&&p>=0) s=c>p?s.replace(/\./g,"").replace(",","."):s.replace(/,/g,"");
+  else if(c>=0) s=/^\d{1,3}(,\d{3})+$/.test(s)?s.replace(/,/g,""):s.replace(",",".");
+  else if(p>=0&&/^\d{1,3}(\.\d{3})+$/.test(s)) s=s.replace(/\./g,"");
+  const n=Number(s); return isFinite(n)?(neg?-n:n):NaN;
+}
+function pcLeer(texto){
+  const rows=pcCSV(texto); if(rows.length<2) return {error:"Pega la fila de títulos y al menos una fila de datos."};
+  const al={sub_fundo:["sub fundo","subfundo","sf"],modulo:["modulo","mod"],lote:["lote"],actividad:["actividad","labor","concepto"],periodo:["periodo","mes","fecha"],soles:["soles","monto","importe","costo","valor","ptto","presupuesto","ejecutado","total"],jornales:["jornales","jornal","jor"]};
+  const cab=rows[0].map(normTxt), idx={};
+  for(const k in al){ idx[k]=cab.findIndex(h=>al[k].includes(h)||h===normTxt(k)); }
+  const falta=["sub_fundo","lote","actividad","periodo","soles"].filter(k=>idx[k]<0);
+  if(falta.length) return {error:"Faltan columnas: "+falta.join(", ")+". Títulos encontrados: "+rows[0].join(" | ")};
+  const filas=[],err=[]; const mapa=new Map();
+  rows.slice(1).forEach((r,i)=>{
+    const g=k=>idx[k]>=0?String(r[idx[k]]||"").trim():"";
+    const per=pcPeriodo(g("periodo")), so=pcNumero(g("soles")), jo=g("jornales")===""?0:pcNumero(g("jornales"));
+    if(!g("sub_fundo")||!g("lote")||!g("actividad")) return err.push(`Fila ${i+2}: falta sub fundo, lote o actividad`);
+    if(!per) return err.push(`Fila ${i+2}: periodo no reconocido («${g("periodo")}»)`);
+    if(so===null||!isFinite(so)) return err.push(`Fila ${i+2}: monto no válido («${g("soles")}»)`);
+    if(!isFinite(jo)) return err.push(`Fila ${i+2}: jornales no válidos («${g("jornales")}»)`);
+    const k=[g("sub_fundo"),g("modulo"),g("lote"),g("actividad"),per].map(normTxt).join("|"), o=mapa.get(k);
+    if(o){ o.soles+=so; o.jornales+=jo; } else { const n={sub_fundo:g("sub_fundo"),modulo:g("modulo"),lote:g("lote"),actividad:g("actividad"),periodo:per,soles:so,jornales:jo}; mapa.set(k,n); filas.push(n); }
+  });
+  return {filas,err,leidas:rows.length-1};
+}
+$("pc-elegir").onclick=()=>$("pc-file").click();
+$("pc-file").addEventListener("change",async e=>{ const f=e.target.files[0]; e.target.value=""; if(!f) return; try{ $("pc-texto").value=await f.text(); $("pc-msg").textContent="Archivo leído: "+f.name+". Toca «Revisar»."; }catch(x){ $("pc-msg").textContent="No se pudo leer el archivo"; } });
+$("pc-plantilla").onclick=async()=>{ const h=hoyISO().slice(0,4); await entregarArchivo("plantilla_presupuesto_mo.csv",csvTexto(["sub_fundo","modulo","lote","actividad","periodo","soles","jornales"],[["POM1","M1","L1","Poda",h+"-03",1500,30],["POM1","M1","L1","Cosecha",h+"-03",4800,96]])); };
+$("pc-revisar").onclick=()=>{
+  PTC.filas=[]; $("pc-cargar").hidden=true; const r=pcLeer($("pc-texto").value);
+  if(r.error){ $("pc-msg").textContent=r.error; return; }
+  if(r.err.length){ $("pc-msg").textContent=`Hay ${r.err.length} fila${r.err.length===1?"":"s"} con problemas; corrige y vuelve a revisar. `+r.err.slice(0,5).join(" · ")+(r.err.length>5?` (y ${r.err.length-5} más)`:""); return; }
+  PTC.filas=r.filas; const tot=r.filas.reduce((a,f)=>a+f.soles,0), per=[...new Set(r.filas.map(f=>f.periodo))].sort(), lotes=new Set(r.filas.map(f=>f.sub_fundo+"|"+f.lote)).size;
+  $("pc-msg").textContent=`${r.leidas} filas leídas → ${r.filas.length} registros (${lotes} lotes, periodos ${per[0]} a ${per[per.length-1]}). Total: ${soles(tot)}. Si es correcto, toca «Cargar».`;
+  $("pc-cargar").hidden=false;
+};
+$("pc-cargar").onclick=async()=>{
+  if(!PTC.filas.length) return; const tipo=$("pc-tipo").value, corte=$("pc-corte").value;
+  if(!corte){ $("pc-msg").textContent="Indica «Datos al día»."; return; }
+  if(!navigator.onLine){ $("pc-msg").textContent="Necesitas internet."; return; }
+  const rep=$("pc-reempl").checked;
+  if(!confirm(`Se cargará el ${tipo==="ptto"?"PRESUPUESTO":"EJECUTADO"} (${PTC.filas.length} registros).${rep?" Lo anterior de este tipo se reemplazará.":""} ¿Continuar?`)) return;
+  $("pc-cargar").disabled=true; const id="c"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), T=1000; let n=0, sinm=0, ejem=[];
+  try{
+    for(let i=0;i<PTC.filas.length;i+=T){
+      $("pc-msg").textContent=`Cargando ${Math.min(i+T,PTC.filas.length)} de ${PTC.filas.length}…`;
+      const j=await apiAdmin("ptto_cargar",{tipo,carga_id:id,lote_n:i/T,corte,reemplazar:rep,filas:PTC.filas.slice(i,i+T)});
+      n+=j.cargadas; sinm+=j.sin_match_n||0; ejem=ejem.concat(j.sin_match||[]);
+    }
+    $("pc-msg").textContent=`Listo: ${n} registros cargados.`+(sinm?` Atención: ${sinm} lote(s) no figuran en el programa de producción (revisa nombres): ${[...new Set(ejem)].slice(0,6).join("; ")}.`:" Todos los lotes coinciden con el programa de producción.");
+    $("pc-cargar").hidden=true; PTC.filas=[];
+  }catch(e){ $("pc-msg").textContent="Se detuvo la carga: "+e.message+" — puedes volver a tocar «Cargar» (reintenta sin duplicar)."; }
+  finally{ $("pc-cargar").disabled=false; }
+};
 
 /* ---------- Soporte · Acuerdos ---------- */
 // Registrar funciona sin internet (cola local); el seguimiento, la observación de gerencia y los archivos necesitan conexión.
@@ -2912,6 +3097,7 @@ let USUARIOS=[];
 
 function leerAccesos(){
   return {
+    mods:[...document.querySelectorAll("#acc-mod input:checked")].map(x=>x.dataset.v),
     sub:[...document.querySelectorAll("#acc-sub input:checked")].map(x=>x.dataset.v),
     pla:[...document.querySelectorAll("#acc-pla input:checked")].map(x=>x.dataset.v)
   };
@@ -2924,14 +3110,18 @@ function renderAccesos(sel){
     ? subs.map(s=>`<label><input type="checkbox" data-v="${esc(s)}"${sel.sub.includes(s)?" checked":""}> ${esc(s)}</label>`).join("")
     : "<p class='ayuda'>Aún no hay sub fundos: carga primero la Maestra.</p>";
   const pls=CFG.plantillas.map(p=>({id:p.id,nombre:modNombre(modPl(p))+" · "+p.nombre+(p.activa?"":" (inactiva)")})).sort((a,b)=>coll(a.nombre,b.nombre));
+  const modsSel=sel.mods||(sel.pla||[]).filter(x=>x.indexOf("mod:")===0).map(x=>x.slice(4));
+  $("acc-mod").innerHTML=MODS.concat([SOP]).map(m=>`<label><input type="checkbox" data-v="${esc(m.id)}"${modsSel.includes(m.id)?" checked":""}> ${esc(m.n)}</label>`).join("");
+  $("acc-sup-ptto").checked=(sel.pla||[]).includes("ptto_mo")&&$("nu-rol").value==="supervisor";
+  sel.pla=(sel.pla||[]).filter(x=>x.indexOf("mod:")!==0);
   sel.pla.forEach(id=>{ if(!pls.some(p=>p.id===id)) pls.push({id,nombre:id+" (ya no existe)"}); });
   $("acc-pla").innerHTML = pls.length
     ? pls.map(p=>`<label><input type="checkbox" data-v="${esc(p.id)}"${sel.pla.includes(p.id)?" checked":""}> ${esc(p.nombre)}</label>`).join("")
     : "<p class='ayuda'>Aún no hay plantillas: créalas en la pestaña Plantilla.</p>";
 }
 function ajustarRolForm(){
-  const adm=$("nu-rol").value==="admin";
-  $("acc-wrap").hidden=adm; $("acc-admin").hidden=!adm;
+  const r=$("nu-rol").value, adm=r==="admin", sup=r==="supervisor";
+  $("acc-wrap").hidden=adm||sup; $("acc-admin").hidden=!adm; $("acc-sup").hidden=!sup;
 }
 $("nu-rol").onchange=ajustarRolForm;
 $("acc-wrap").addEventListener("click",e=>{
@@ -2973,7 +3163,7 @@ async function cargarUsuarios(){
           <span class="tag ${u.estatus==="ACTIVO"?"ok":"no"}">${esc(u.estatus)}</span>
           <span class="tag">${esc(ROLES[u.rol]||u.rol)}</span>
           <small>${esc(u.usuario)} · DNI ${u.dni?esc(u.dni):"<b>falta</b>"}</small>
-          <small>${u.rol==="admin" ? "Todos los permisos"
+          <small>${u.rol==="admin" ? "Todos los permisos" : u.rol==="supervisor" ? "Supervisa: "+u.plantillas.map(x=>x.replace(/^mod:/,"")).map(id=>esc(id==="soporte"?SOP.n:(MODS.find(m=>m.id===id)||{n:id}).n)).join(", ")
             : "Sub fundos: "+(u.subfundos.length?u.subfundos.map(esc).join(", "):"<b>ninguno</b>")+" · Plantillas: "+(u.plantillas.length?u.plantillas.map(id=>esc(nomPla(id))).join(", "):"<b>ninguna</b>")}</small>
         </div>
         <div class="acc">
@@ -3005,6 +3195,10 @@ $("nu-crear").onclick=async ()=>{
     usuario:$("nu-usuario").value.trim().toLowerCase(), clave:$("nu-clave").value, estatus:$("nu-estatus").value,
     subfundos:ac.sub, plantillas:ac.pla
   };
+  if(datos.rol==="supervisor"){
+    datos.subfundos=[]; datos.plantillas=ac.mods.map(m=>"mod:"+m).concat($("acc-sup-ptto").checked?["ptto_mo"]:[]);
+    if(!datos.plantillas.length){ toast("Marca al menos un módulo para el supervisor"); return; }
+  }
   if(!/^\d{8}$/.test(datos.dni)){ toast("El DNI debe tener 8 dígitos"); return; }
   if(!datos.nombre||!datos.usuario){ toast("Completa el nombre completo y el usuario"); return; }
   if(!NU.editando && !datos.clave){ toast("Escribe una clave para el usuario nuevo"); return; }
@@ -3347,7 +3541,7 @@ document.addEventListener("visibilitychange",()=>{ if(!document.hidden){ pedirSy
    VERSIÓN 10: cabecera con estado, cambio de clave, borradores, duplicar,
    corregir / anular registros, supervisión y aviso de nueva versión
    ===================================================================== */
-const APP_VERSION="15.0";
+const APP_VERSION="17.0";
 function txtGuardar(){
   const p=plantillaActual(), c=cfgDe(p);
   if(!c.capas.length) return "Guardar y pasar a la siguiente planta";
@@ -3564,7 +3758,7 @@ function rangoSv(){
   return {desde:iso(h),hasta:iso(h)};
 }
 async function renderSupervision(){
-  if(!SES||SES.rol!=="admin") return;
+  if(!SES||(SES.rol!=="admin"&&SES.rol!=="supervisor")) return;
   const info=$("sv-info");
   if(!navigator.onLine){ info.textContent="Necesitas internet para ver la supervisión."; return; }
   info.textContent="Cargando…";
@@ -3584,7 +3778,8 @@ function poblarDescarga(){
   const cur=$("dl-cartilla").value;
   const nm=p=>{ const m=modPl(p), t=m==="soporte"?"Soporte":modNombre(m); return `${t} · ${p.nombre}${p.activa?"":" (inactiva)"}`; };
   const l=(CFG.plantillas||[]).filter(p=>!p.fija&&p.id!=="combustible").slice().sort((a,b)=>coll(nm(a),nm(b)));
-  $("dl-cartilla").innerHTML=`<option value="">Selecciona…</option>`+l.map(p=>`<option value="${esc(p.id)}">${esc(nm(p))}</option>`).join("")+`<option value="combustible">Soporte · Reserva de combustible</option>`;
+  $("dl-cartilla").innerHTML=`<option value="">Selecciona…</option>`+l.map(p=>`<option value="${esc(p.id)}">${esc(nm(p))}</option>`).join("")+(CFG.plantillas.some(p=>p.id==="combustible")?`<option value="combustible">Soporte · Reserva de combustible</option>`:"");
+  if(SES.rol==="supervisor") $("dl-cartilla").innerHTML+=`<option value="__todas">★ Todas las cartillas de mi módulo</option>`;
   $("dl-cartilla").value=cur; poblarMapaCartillas();
   if(!$("dl-desde").value){ const h=new Date(); $("dl-hasta").value=hoyISO(); $("dl-desde").value=(d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`)(new Date(h.getTime()-6*864e5)); }
 }
@@ -3595,6 +3790,22 @@ $("dl-bajar").onclick=async ()=>{
   if(hasta<desde){ info.textContent="La fecha hasta no puede ser anterior a la fecha desde."; return; }
   if(!navigator.onLine){ info.textContent="Necesitas internet para descargar desde el servidor."; return; }
   $("dl-bajar").disabled=true; info.textContent="Descargando…";
+  if(id==="__todas"){      // una descarga por cartilla del módulo (cada cartilla tiene columnas distintas)
+    try{
+      const ids=[...$("dl-cartilla").options].map(o=>o.value).filter(v=>v&&v!=="__todas");
+      let n=0, filas=0;
+      for(const pid of ids){
+        info.textContent=`Descargando ${++n} de ${ids.length}…`;
+        const j=await apiAdmin("exportar",{plantilla_id:pid,desde,hasta,anulados:$("dl-anul").checked});
+        if(!j.filas.length) continue;
+        const nom=(j.modulo+"_"+j.cartilla).normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^A-Za-z0-9]+/g,"_").replace(/^_|_$/g,"");
+        if(await entregarArchivo(`${nom}_${desde}_a_${hasta}.csv`, csvTexto(j.cabecera,j.filas))) filas+=j.total;
+      }
+      info.textContent=filas?`${filas} registros descargados de tu módulo (${desde} al ${hasta}).`:`No hay registros de tu módulo entre el ${desde} y el ${hasta}.`;
+    }catch(e){ info.textContent=e.message; }
+    finally{ $("dl-bajar").disabled=false; }
+    return;
+  }
   try{
     const j=await apiAdmin("exportar",{plantilla_id:id,desde,hasta,anulados:$("dl-anul").checked});
     if(!j.filas.length){ info.textContent=`No hay registros de «${j.cartilla}» entre el ${desde} y el ${hasta}.`; return; }

@@ -1,3 +1,29 @@
+# Versión 17 — Presupuesto de mano de obra
+
+**Actualizar:** reemplaza `index.html` y `sw.js` en GitHub (vuelve a pegar tu URL en `const SYNC`), reemplaza `Code.gs` en Apps Script y publica una **nueva versión**. No se toca nada de lo existente.
+
+**Módulo «Presupuesto M.O.»** (tarjeta 💰 en el inicio)
+- **Quién lo ve:** el administrador (todo) y los usuarios a quienes les marques la «cartilla» **Presupuesto de mano de obra · Ver** (Administración > Usuarios). Cada uno ve **solo los lotes de sus sub fundos** (como evaluador). Un supervisor ve todos los sub fundos si marcas la casilla «También puede ver el presupuesto…».
+- **Qué ven:** por lote, presupuesto del periodo, ejecutado, saldo y % de ejecución (barra verde, ámbar desde 90 %, roja sobre 100 % o ejecutado sin presupuesto), más el presupuesto total cargado del lote. Al tocar un lote se abre el detalle por actividad con jornales. Filtros por mes (desde/hasta), sub fundo y búsqueda. Muestra siempre «Presupuesto al … · Ejecutado al …» para que se sepa de qué día son las cifras. Sin internet muestra la última descarga.
+- **Cómo se cargan los datos (administrador, pestaña «Cargar datos»):** pega desde Excel (con la fila de títulos) o elige un CSV. Columnas: `sub_fundo, modulo, lote, actividad, periodo, soles, jornales` (jornales es opcional; también reconoce títulos como Labor, Mes, Importe, Monto). El periodo puede ser `2026-03`, `03/2026`, una fecha o `mar-26`. Se carga **Presupuesto** y **Ejecutado** por separado, con su fecha «Datos al día». Hay una plantilla de ejemplo para bajar.
+- **Reglas de confiabilidad:** si una sola fila tiene error no se carga nada (te dice cuál); filas repetidas del mismo lote/actividad/mes se suman; si repites un envío por corte de internet no se duplica; al terminar avisa qué lotes del archivo **no existen en el programa de producción** (nombres mal escritos). Marcado «Reemplazar todo lo anterior» (lo normal si subes el acumulado) borra lo previo de ese tipo y deja solo el archivo; desmarcado solo actualiza las filas que vengan.
+- Hojas nuevas en el Sheet: `Ptto_MO` y `Ejec_MO` (una fila por lote, actividad y mes).
+
+---
+
+# Versión 16 — rol Supervisor
+
+**Actualizar:** reemplaza `index.html` y `sw.js` en GitHub (vuelve a pegar tu URL en `const SYNC`), reemplaza `Code.gs` en Apps Script y publica una **nueva versión** de la implementación. No hay que tocar las hojas: los usuarios existentes siguen igual.
+
+**Nuevo rol «Supervisor»** (Administración > Usuarios > Rol). Al elegirlo, en vez de sub fundos y cartillas se marcan los **módulos que supervisa** (por ejemplo solo Fenología).
+- **Acceso total a su módulo:** evalúa en todas las cartillas del módulo y en todos los sub fundos, sin asignarlos uno por uno. Una cartilla o lote nuevo del módulo le llega solo.
+- **Supervisión:** ve quién evaluó y cuántos registros (por evaluador y por cartilla), quién no registró nada y el mapa de recorrido, solo de su módulo. Los «evaluadores activos» son los que tienen alguna cartilla de ese módulo.
+- **Descarga por fechas:** una cartilla o la opción «★ Todas las cartillas de mi módulo» (baja un CSV por cartilla, con todos sus evaluadores en el periodo).
+- **No puede:** administrar usuarios, plantillas, maestra, umbrales ni ver otros módulos. Si intenta descargar una cartilla de otro módulo, el servidor lo rechaza.
+- Si el supervisor lo es de Soporte, también tiene los tres permisos de Acuerdos y la reserva de combustible.
+
+---
+
 # Versión 15 — qué cambió y cómo actualizar
 
 **Actualizar:** reemplaza `index.html` y `sw.js` en GitHub (vuelve a pegar tu URL en `const SYNC`), reemplaza `Code.gs` en Apps Script y publica una **nueva versión** de la implementación. **Importante:** la primera vez que alguien suba un archivo de sustento, Google pedirá autorizar el acceso a Drive: abre el editor de Apps Script, ejecuta cualquier función (p. ej. `cerrarCampanasDiario`) y acepta los permisos antes de publicar.
