@@ -1280,10 +1280,13 @@ function normCfg_(c) {
   if (nivel === "turno" && turno === "no") turno = "si";
   const capas = [];
   (Array.isArray(c.capas) ? c.capas : []).forEach(x => { const t = limpiar_(x); if (t && capas.indexOf(t) < 0) capas.push(t); });
+  // Etiquetas para mostrar el contador de una capa con letras (p. ej. Zona 1..5 = A..E); el dato guardado sigue siendo el número
+  const etiq = o => { const r = {}; capas.slice(0, 4).forEach(k => { const a = o && Array.isArray(o[k]) ? o[k].slice(0, 30).map(x => limpiar_(x).slice(0, 12)).filter(Boolean) : []; if (a.length) r[k] = a; }); return r; };
   const nums = o => { const r = {}; capas.slice(0, 4).forEach(k => { const n = Math.floor(Number(o && o[k])); if (n >= 1 && n <= 99) r[k] = n; }); return r; };
   return { nivel: nivel, turno: turno, fecha_editable: !!c.fecha_editable, semana_cultivo: !!c.semana_cultivo, capas: capas.slice(0, 4),
            sector: c.sector === "si" ? "si" : "no", plegables: !!c.plegables, limites: nums(c.limites), minimos: nums(c.minimos),
-           fotos_max: [0, 1, 3, 5].indexOf(Number(c.fotos_max)) >= 0 ? Number(c.fotos_max) : (c.fotos_max === undefined ? 3 : 0) };
+           fotos_max: [0, 1, 3, 5].indexOf(Number(c.fotos_max)) >= 0 ? Number(c.fotos_max) : (c.fotos_max === undefined ? 3 : 0),
+           alerta_ceros: !!c.alerta_ceros, etiquetas: etiq(c.etiquetas) };
 }
 
 // Fórmulas de los campos calculados (la app hace la misma cuenta en el celular; el servidor la repite para que el dato sea confiable)
@@ -1769,6 +1772,7 @@ function configObtener_(d, us) {
   sembrarPlantillaPoda_();
   sembrarPlantillaAxilas_();
   sembrarPlantillaPlagas_();
+  sembrarPlantillaRaiz_();
   const v = versionCfg_();
   if (Number(d.version) === v) return { ok: true, cambio: false, version: v };
   let maestra = maestraCache_();
@@ -2730,4 +2734,41 @@ function pttoVer_(d, us) {
   return { ok: true, desde: desde, hasta: hasta, filas: filas, sub_fundos: Object.keys(subf).sort(),
            corte: { ptto: props.getProperty("PTTO_CORTE_ptto") || "", ejec: props.getProperty("PTTO_CORTE_ejec") || "" },
            actualizado: { ptto: props.getProperty("PTTO_ACT_ptto") || "", ejec: props.getProperty("PTTO_ACT_ejec") || "" } };
+}
+
+
+/* ============================ CARTILLA "Eval. Raíz" (módulo Fenología) ============================ */
+// Por válvula: 6 plantas (maceta) > 4 cuadrantes > 5 zonas (A–E). Cada zona es una fila: sustrato + RFJB, RFJ, RFS, RE, SR.
+// El orden es estricto (no se salta nada) y la app alerta si una zona o una planta completa queda toda en cero.
+// «Total raíz» suma desde RFJ en adelante (RFJ + RFS + RE + SR): RFJB no entra.
+const RAIZ_NOMBRE = "Eval. Raíz";
+function sembrarPlantillaRaiz_() {
+  const pr = PropertiesService.getScriptProperties();
+  if (pr.getProperty("SEMILLA_RAIZ_V18")) return;
+  if (!plantillas_().some(x => x.nombre.toLowerCase() === RAIZ_NOMBRE.toLowerCase())) {
+    const G = "Datos generales";
+    const cnt = (clave, nombre, grupo, capa, extra) => Object.assign({ clave: clave, nombre: nombre, tipo: "conteo", grupo: grupo, capa: capa, obligatorio: true, min: 0, defecto: 0, activo: true }, extra || {});
+    const campos = [
+      { clave: "tipo_poda", nombre: "Tipo de poda (toda la válvula)", tipo: "lista", grupo: G, capa: "", obligatorio: true, opciones: ["Normal", "Adelantada", "Traspaso", "Siembra", "Ensayo", "Otro"], activo: true },
+      cnt("num_planta", "N° de planta (maceta)", "Planta", "Planta", { min: 1, defecto: 1, contador: true }),
+      { clave: "categoria_planta", nombre: "Categoría de la planta", tipo: "lista", grupo: "Planta", capa: "Planta", obligatorio: true, opciones: ["Normal", "Pequeña", "Defoliado"], activo: true },
+      cnt("num_cuadrante", "N° de cuadrante (1 a 4)", "Cuadrante", "Cuadrante", { min: 1, defecto: 1, contador: true }),
+      cnt("num_zona", "Zona (1=A · 2=B · 3=C · 4=D · 5=E)", "Zona", "Zona", { min: 1, defecto: 1, contador: true }),
+      { clave: "sustrato", nombre: "Tipo de sustrato", tipo: "lista", grupo: "Zona", capa: "Zona", obligatorio: true, opciones: ["Fibra de coco", "Chip", "Polvillo", "Cascarilla de arroz", "Suelo", "Ideal"], activo: true },
+      cnt("rfjb", "RFJB", "Raíces de la zona", "Zona"),
+      cnt("rfj", "RFJ", "Raíces de la zona", "Zona"),
+      cnt("rfs", "RFS", "Raíces de la zona", "Zona"),
+      cnt("re", "RE", "Raíces de la zona", "Zona"),
+      cnt("sr", "SR", "Raíces de la zona", "Zona"),
+      { clave: "total_raiz", nombre: "Total raíz (RFJ + RFS + RE + SR)", tipo: "calculado", grupo: "Raíces de la zona", capa: "Zona", obligatorio: false,
+        formula: { op: "suma", campos: ["rfj", "rfs", "re", "sr"] }, activo: true }
+    ].map(normCampo_);
+    const cfg = normCfg_({ nivel: "valvula", turno: "opcional", capas: ["Planta", "Cuadrante", "Zona"], limites: { Planta: 6, Cuadrante: 4, Zona: 5 },
+                           alerta_ceros: true, etiquetas: { Zona: ["A", "B", "C", "D", "E"] }, fotos_max: 3 });
+    const sh = hojaPlantillas_();
+    asegurarTamano_(sh, sh.getLastRow() + 1, PLA_COLS.length);
+    sh.appendRow([Utilities.getUuid(), RAIZ_NOMBRE, 1, "SI", JSON.stringify(campos), new Date(), "fenologia", JSON.stringify(cfg)]);
+    subirVersion_();
+  }
+  pr.setProperty("SEMILLA_RAIZ_V18", "1");
 }

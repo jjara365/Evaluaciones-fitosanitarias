@@ -848,7 +848,7 @@ textarea{min-height:110px}
    Pega aquí la URL que te da Apps Script (termina en /exec).
    Sin esta URL nadie puede ingresar a la app. */
 const SYNC = {
-  url: "https://script.google.com/macros/s/AKfycbwww3I9xUCzQB6H5EODxcDwl-9NZbZzlCoVULoBgzoXq6dSm1jNym100zLT19RXE3EZ/exec"
+  url: ""
 };
 
 const ROLES = { admin:"Administrador", supervisor:"Supervisor", evaluador:"Evaluador" };
@@ -1295,7 +1295,7 @@ function avisoCampana(){
   $("guardar").disabled=!v.ok;
 }
 
-function cfgDe(p){ return Object.assign({nivel:"valvula",turno:"si",fecha_editable:false,semana_cultivo:false,fotos_max:3,sector:"no",plegables:false,capas:[],limites:{},minimos:{}},(p&&p.cfg)||{}); }
+function cfgDe(p){ return Object.assign({nivel:"valvula",turno:"si",fecha_editable:false,semana_cultivo:false,fotos_max:3,sector:"no",plegables:false,alerta_ceros:false,etiquetas:{},capas:[],limites:{},minimos:{}},(p&&p.cfg)||{}); }
 const sectorSel = () => $("sel-sector").value;
 // Niveles del encabezado que pide la cartilla actual (hay evaluaciones que llegan solo hasta lote o hasta turno)
 function nivActivos(){
@@ -1476,7 +1476,7 @@ function renderCtx(){
   if(p&&!CORR) $("guardar").textContent=txtGuardar();
   renderCodigo();
   if(!p||!c.capas.length){ box.hidden=true; return; }
-  $("ctx-txt").textContent=(c.sector==="si"?"Sector "+(sectorSel()||"—")+" · ":"")+c.capas.map(cp=>{ const f=contadorDe(p,cp), el=f&&$("f_"+f.clave); return el&&el.value!==""?`${cp} ${el.value}`:cp; }).join(" · ");
+  $("ctx-txt").textContent=(c.sector==="si"?"Sector "+(sectorSel()||"—")+" · ":"")+c.capas.map(cp=>{ const f=contadorDe(p,cp), el=f&&$("f_"+f.clave); return el&&el.value!==""?`${cp} ${etq(c,cp,el.value)}`:cp; }).join(" · ");
   const pr=progresoTxt(p,c); $("ctx-prog").textContent=pr.t; $("ctx-prog").hidden=!pr.t; $("ctx-prog").classList.toggle("mal",pr.mal);
   box.hidden=false;
 }
@@ -1532,7 +1532,8 @@ function progresoTxt(p,c){
     const n=sec?cuenta(HIST.filter(r=>r.sector===sec)):0;
     return {t:`${c0}s completas hoy · ${partes.join(" · ")||"ninguna aún"}`+(min&&sec?` · sector ${sec}: ${n} de mín. ${min}`:""), mal:!!(min&&sec&&n<min&&n>0)};
   }
-  const n=cuenta(HIST); return {t:n?`${c0}s completas hoy: ${n}`+(min?` (mín. ${min})`:""):"",mal:false};
+  if(valvulaCompleta(p,c,HIST)) return {t:`✅ Válvula completa: ${c.limites[c0]} de ${c.limites[c0]} ${c0.toLowerCase()}s evaluadas. Cambia de válvula.`,mal:false};
+  const n=cuenta(HIST), tope=c.limites[c0]; return {t:n?`${c0}s completas hoy: ${n}`+(tope?` de ${tope}`:min?` (mín. ${min})`:""):"",mal:false};
 }
 // Calcula dónde debe estar el formulario y lo coloca (solo si el evaluador aún no escribió nada)
 let POSBUSY=false;
@@ -1589,7 +1590,23 @@ function proximoPrev(p,c,valores,avance){
   });
   return prev;
 }
-function ctxTxt(p,c,valores){ return c.capas.map(cp=>{ const f=contadorDe(p,cp); return f?`${cp} ${valores[f.clave]}`:cp; }).join(" · "); }
+const etq=(c,cp,v)=>((c.etiquetas||{})[cp]||[])[Number(v)-1]||v;          // Zona 2 → «B» si la cartilla tiene etiquetas
+function ctxTxt(p,c,valores){ return c.capas.map(cp=>{ const f=contadorDe(p,cp); return f?`${cp} ${etq(c,cp,valores[f.clave])}`:cp; }).join(" · "); }
+// ¿Ya se evaluó todo lo que la cartilla pide en esta válvula? (todas las capas con máximo, en su último valor)
+function valvulaCompleta(p,c,hs){
+  if(!c.capas.length||!c.limites[c.capas[0]]) return false;
+  const u=ultimaTupla(p,c,hs); if(!u) return false;
+  return c.capas.every((cp,i)=>!c.limites[cp]||u.t[i]>=c.limites[cp]);
+}
+// ¿La fila (y, si cierra la planta, todas las de esa planta) quedó con todos los conteos en 0?
+function todoEnCero(p,c,valores,t){
+  const nums=p.campos.filter(f=>f.activo!==false&&!f.contador&&f.tipo!=="calculado"&&["conteo","entero","decimal"].includes(f.tipo));
+  if(!nums.length) return null;
+  const cero=v=>nums.every(f=>(Number(v[f.clave])||0)===0);
+  const cierra=c.capas.length>1&&c.capas.slice(1).every((cp,i)=>!c.limites[cp]||t[i+1]>=c.limites[cp]);
+  if(cierra){ const filas=histSector().filter(r=>tuplaDe(p,c,r.valores||{})[0]===t[0]).map(r=>r.valores||{}).concat([valores]); return {planta:true,cero:filas.every(cero),n:filas.length}; }
+  return {planta:false,cero:cero(valores)};
+}
 
 function abrirGrupo(card,abrir){
   const b=card.querySelector(".gp-bar"), body=card.querySelector(".gp-body"); if(!b||!body) return;
@@ -2154,6 +2171,10 @@ async function guardarEval(avance){
   if(!fila){ toast("Selecciona "+nivFaltan()); return; }
   if(cfg.sector==="si"&&!sectorSel()){ toast("Elige el sector"); ENC_COL=false; renderEnc(); try{ $("sel-sector").focus(); }catch(e){} return; }
 
+  if(capas.length&&!CORR&&cfg.limites[capas[0]]){      // válvula ya completa: avisar antes de pedir cualquier dato
+    await cargarHist();
+    if(valvulaCompleta(p,cfg,histSector())&&tuplaDe(p,cfg,leerValoresCrudos())[0]>cfg.limites[capas[0]]){ toast(`Esta válvula ya tiene sus ${cfg.limites[capas[0]]} ${capas[0].toLowerCase()}s completas. Cambia de válvula.`); renderCtx(); return; }
+  }
   const valores={}; let total=0, atipico="";
   for(const c of p.campos.filter(x=>x.activo!==false)){
     const r=leerCampo(c);
@@ -2170,6 +2191,7 @@ async function guardarEval(avance){
     const t=tuplaDe(p,cfg,valores);
     if(!corr0){
       await cargarHist();
+      if(valvulaCompleta(p,cfg,histSector())&&t[0]>cfg.limites[capas[0]]){ toast(`Esta válvula ya tiene sus ${cfg.limites[capas[0]]} ${capas[0].toLowerCase()}s completas. Cambia de válvula.`); renderCtx(); return; }
       if(!tuplaValida(p,cfg,t,histSector())){
         const u=ultimaTupla(p,cfg,histSector()), sig=u?proximoPrev(p,cfg,u.r.valores||{},nivelAvance(cfg,u.t)):null;
         toast("Orden de evaluación: no se puede saltar. "+(sig?"Toca "+ctxTxt(p,cfg,Object.assign({},valores,sig))+".":"Se empieza en "+capas.map(x=>x+" 1").join(" · ")+"."));
@@ -2177,6 +2199,10 @@ async function guardarEval(avance){
       }
     }
     avance=nivelAvance(cfg,t);
+    if(cfg.alerta_ceros){
+      const z=todoEnCero(p,cfg,valores,t);
+      if(z&&z.cero&&!confirm(z.planta?`¡Atención! ${capas[0]} ${etq(cfg,capas[0],t[0])} quedó con TODO en 0 en sus ${z.n} filas. ¿Es correcto?`:`Dejaste todo en 0 en ${ctxTxt(p,cfg,valores)}. ¿Es correcto?`)) return;
+    }
   }
   if(avance===null||avance===undefined) avance=capas.length-1;
   if(!capas.length && fila.plantas!=="" && planta>fila.plantas && !confirm(`Esta válvula tiene ${num(fila.plantas)} plantas y estás registrando la N° ${planta}. ¿Es correcto?`)) return;
@@ -2229,7 +2255,8 @@ async function guardarEval(avance){
       toast((capas.length?`Guardado: ${ctxTxt(p,cfg,valores)}`:`Planta ${planta} guardada`)+(total?` · total ${total}`:"")+(pos?"":" · sin GPS"));
       TRAB.rec=TRAB.rec||{};
       p.campos.forEach(c=>{ if(c.recordar&&c.clave in valores) TRAB.rec[c.clave]=valores[c.clave]; });
-      if(capas.length){ saveTrab(); $("obs").value=""; renderForm(proximoPrev(p,cfg,valores,avance),true); }
+      if(capas.length){ saveTrab(); $("obs").value=""; renderForm(proximoPrev(p,cfg,valores,avance),true);
+        if(!corr){ await cargarHist(); if(valvulaCompleta(p,cfg,histSector())){ toast(`✅ Válvula completa: ${cfg.limites[capas[0]]} ${capas[0].toLowerCase()}s evaluadas`); renderCtx(); } } }
       else { $("planta").value=planta+1; saveTrab(); $("obs").value=""; renderForm(null); }
     }
     window.scrollTo({top:0,behavior:"smooth"});
@@ -3541,7 +3568,7 @@ document.addEventListener("visibilitychange",()=>{ if(!document.hidden){ pedirSy
    VERSIÓN 10: cabecera con estado, cambio de clave, borradores, duplicar,
    corregir / anular registros, supervisión y aviso de nueva versión
    ===================================================================== */
-const APP_VERSION="17.0";
+const APP_VERSION="18.0";
 function txtGuardar(){
   const p=plantillaActual(), c=cfgDe(p);
   if(!c.capas.length) return "Guardar y pasar a la siguiente planta";

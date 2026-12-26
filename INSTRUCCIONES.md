@@ -1,3 +1,16 @@
+# Versión 18 — cartilla «Eval. Raíz» (Fenología)
+
+**Actualizar:** igual que siempre (index.html + sw.js en GitHub, Code.gs en Apps Script y nueva versión). La cartilla aparece sola en Fenología la primera vez que se descarga la configuración; no hay que crearla.
+
+**Eval. Raíz** — por válvula (turno opcional). Tipo de poda (Normal, Adelantada, Traspaso, Siembra, Ensayo, Otro) vale para toda la válvula; Categoría de planta (Normal, Pequeña, Defoliado) para cada planta.
+- **Orden estricto y obligatorio:** 6 plantas por válvula → 4 cuadrantes por planta → 5 zonas (A a E) por cuadrante. Cada zona es una fila; la app pasa sola a la siguiente zona, cuadrante y planta, y no deja saltar nada. Al completar la 6.ª planta avisa «✅ Válvula completa» y no deja agregar una 7.ª.
+- **Por zona:** tipo de sustrato (Fibra de coco, Chip, Polvillo, Cascarilla de arroz, Suelo, Ideal) y los enteros RFJB, RFJ, RFS, RE y SR. **Total raíz = RFJ + RFS + RE + SR** (RFJB no suma).
+- **Alerta de ceros:** si una zona queda con todo en 0 pregunta antes de guardar; en la última zona de la planta, si TODA la planta quedó en 0, lanza una alerta específica.
+- La zona se guarda como número 1–5 (1 = A … 5 = E) en el Excel; en pantalla se ve la letra.
+- Novedades técnicas disponibles para otras cartillas: etiquetas de letras para una capa y alerta de ceros (por ahora solo se activan desde la propia definición de la cartilla).
+
+---
+
 # Versión 17 — Presupuesto de mano de obra
 
 **Actualizar:** reemplaza `index.html` y `sw.js` en GitHub (vuelve a pegar tu URL en `const SYNC`), reemplaza `Code.gs` en Apps Script y publica una **nueva versión**. No se toca nada de lo existente.
